@@ -1,1 +1,13 @@
-{ "place": "none", "title": "Projects and worktrees" }
+{
+  "place": "none",
+  "title": "Projects and worktrees",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 640, "height": 0.8 },
+  "palette": [
+    {
+      "title": "Jump to Worktree or Tab",
+      "command": "mod.open",
+      "args": { "name": "dotfiles-projects" },
+      "words": "checkout space project search"
+    }
+  ]
+}

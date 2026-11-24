@@ -20,6 +20,13 @@
   "terminal_padding": [8, 10],
   "children": [
     {
+      "id": "dotfiles-shortcuts",
+      "type": "block",
+      "size": { "px": 0 },
+      "min": 0,
+      "content": { "mod": "dotfiles-projects", "props": { "shortcuts": true } }
+    },
+    {
       "id": "body",
       "type": "row",
       "divider": { "width": 1, "color": "border" },

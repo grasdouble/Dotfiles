@@ -1,12 +1,13 @@
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { agents, checking, exec, focused, layout, openOverlay, panes, pickFolder, run, shared, spaces, terminals, theme, window } from "herdr";
+import { checking, focused, keys, layout, openOverlay, pickFolder, props, run, shared, theme, window } from "herdr";
 import { discoverProjectIcon, projectIcon } from "./project-icons.js";
+import { basename, checkoutKeys, locationKey, locations, openCheckout, preferredSpace, probeCheckouts, projectName } from "./checkouts.js";
+import { JumpPalette } from "./jump.js";
 
 const FOLD_KEY = "projects.folded";
 const AGENT_FOLD_KEY = "projects.agentGroupsFolded";
 const REFRESH_MS = 30_000;
-const BRANCH_FIELD = "branch refs/heads/";
 const STATUS_LABELS = { blocked: "Needs you", done: "Done", working: "Working", idle: "Idle" };
 // Keep the activity indicator lit whenever at least one agent is still running.
 const ACTIVITY_ORDER = ["working", "blocked", "done"];
@@ -19,10 +20,7 @@ function activityOf(sessions) {
   return activity;
 }
 const EMPTY_CHECKOUT = { spaces: [], agents: [] };
-const locationKey = (machine, path) => JSON.stringify([machine, path]);
-const basename = path => path.split(/[/\\]/).filter(Boolean).pop() || path;
 const icon = (name, color) => svg(`mods/workspace-chrome/${name}.svg`).size(13).flex_none().text_color(color);
-const projectName = path => basename(path).replace(/\.git$/, "") || basename(path);
 const panelIcon = (name, color) => svg(`mods/dotfiles-projects/${name}.svg`).size(13).flex_none().text_color(color);
 
 function storedSet(key) {
@@ -41,80 +39,6 @@ function elapsed(since, now) {
   if (minutes < 60) return `${minutes}m`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
   return `${Math.floor(minutes / 1440)}d`;
-}
-
-function locations() {
-  const firstFolder = new Map(), paneFolders = new Map();
-  for (const pane of panes()) {
-    if (!pane.cwd) continue;
-    paneFolders.set(pane.pane, pane.cwd);
-    if (!firstFolder.has(pane.tab)) firstFolder.set(pane.tab, pane.cwd);
-  }
-  const changedByTab = new Map();
-  const entries = spaces().map(space => {
-    const cwd = space.tabs.map(tab => firstFolder.get(tab.id)).find(Boolean) || space.folder;
-    for (const tab of space.tabs) changedByTab.set(tab.id, tab.changed_at);
-    return { space, key: cwd ? locationKey(space.machine ?? null, cwd) : null };
-  });
-  const bySpace = new Map(entries.map(entry => [entry.space.id, entry]));
-  const listed = agents();
-  const seen = new Set(listed.map(agent => agent.address));
-  const children = new Map();
-  for (const terminal of terminals()) {
-    if (terminal.state !== "live" || !terminal.parent || seen.has(terminal.address)) continue;
-    if (!children.has(terminal.parent)) children.set(terminal.parent, []);
-    children.get(terminal.parent).push(terminal);
-  }
-  const sessions = listed.flatMap(agent => {
-    const owner = bySpace.get(agent.space);
-    if (!owner) return [];
-    const cwd = paneFolders.get(agent.pane);
-    const machine = owner.space.machine ?? null;
-    return [{ agent: { ...agent, changedAt: changedByTab.get(agent.tab) }, machine, key: cwd ? locationKey(machine, cwd) : owner.key }];
-  });
-  // Workers without a pane inherit their parent's space, but use their own cwd when known.
-  for (const { agent, machine, key } of sessions) {
-    for (const worker of children.get(agent.address) ?? []) {
-      if (seen.has(worker.address)) continue;
-      seen.add(worker.address);
-      sessions.push({
-        agent: { ...worker, space: agent.space, title: worker.name || worker.template, status: worker.status === "error" ? "blocked" : worker.status },
-        machine,
-        key: worker.cwd ? locationKey(machine, worker.cwd) : key,
-      });
-    }
-  }
-  return { entries, sessions };
-}
-
-function parseWorktrees(output) {
-  const worktrees = [];
-  let entry;
-  for (const field of output.split("\0")) {
-    if (field.startsWith("worktree ")) {
-      entry = { path: field.slice(9), branch: "Detached HEAD" };
-      worktrees.push(entry);
-    } else if (entry && field.startsWith(BRANCH_FIELD)) {
-      entry.branch = field.slice(BRANCH_FIELD.length);
-    } else if (entry && (field === "bare" || field === "prunable" || field.startsWith("prunable "))) {
-      entry.hidden = true;
-    }
-  }
-  return worktrees;
-}
-
-async function inspect(key) {
-  const [machine, cwd] = JSON.parse(key);
-  const options = { cwd, on: machine, timeout: 5000 };
-  const root = await exec("git", ["rev-parse", "--show-toplevel"], options);
-  if (root.code !== 0) return null;
-  const result = await exec("git", ["worktree", "list", "--porcelain", "-z"], options);
-  // Git emits the primary checkout first, even when queried from a linked worktree.
-  if (result.code !== 0) throw new Error(result.stderr);
-  const worktrees = parseWorktrees(result.stdout);
-  const checkout = root.stdout.replace(/\r?\n$/, "");
-  if (!worktrees.some(tree => tree.path === checkout)) return null;
-  return { checkout, worktrees, project: locationKey(machine, worktrees[0].path) };
 }
 
 function groupProjects(entries, sessions, cache) {
@@ -163,6 +87,21 @@ function groupProjects(entries, sessions, cache) {
 
 export default class Projects extends View {
   init(_props, cx) {
+    const config = props();
+    if (config?.overlay) {
+      this.overlay = new JumpPalette(config.overlay, cx);
+      return;
+    }
+    this.shortcuts = config?.shortcuts;
+    if (this.shortcuts) {
+      if (!checking() && window()?.platform === "macos" && !keys().some(binding =>
+        (binding.section === "global" || binding.section === "terminal" || binding.section === "layout:dotfiles-orca") &&
+        binding.keys.trim().toLowerCase().split(/\s+/, 1)[0] === "cmd-j"
+      )) {
+        cx.bind_keys([{ keystroke: "cmd-j", context: "layout == dotfiles-orca", action: "mod.open:dotfiles-projects" }]);
+      }
+      return;
+    }
     this.cache = new Map();
     this.icons = new Map();
     this.scroll = ScrollHandle.new();
@@ -178,31 +117,28 @@ export default class Projects extends View {
 
   refresh(cx) {
     if (this.refreshing) return;
-    const { entries, sessions } = locations();
-    const keys = new Set([...entries, ...sessions].map(entry => entry.key).filter(Boolean));
+    const keys = checkoutKeys(locations());
     for (const key of this.cache.keys()) if (!keys.has(key)) this.cache.delete(key);
     const now = Date.now();
     const pending = [...keys].filter(key => now - (this.cache.get(key)?.checked ?? 0) >= REFRESH_MS);
     if (!pending.length) return;
     this.refreshing = true;
     cx.spawn(async cx => {
-      let next = 0;
-      await Promise.all(Array.from({ length: Math.min(4, pending.length) }, async () => {
-        while (next < pending.length) {
-          const key = pending[next++];
-          try {
-            const info = await inspect(key);
-            if (info) {
-              if (!this.icons.has(info.project)) {
-                const [machine, root] = JSON.parse(info.project);
-                this.icons.set(info.project, discoverProjectIcon(info.project, projectName(root), root, !machine).catch(() => null));
-              }
-              info.logo = await this.icons.get(info.project);
-            }
-            this.cache.set(key, { info, at: Date.now(), checked: Date.now() });
-          } catch { this.cache.set(key, { ...this.cache.get(key), checked: Date.now() }); }
+      await probeCheckouts(pending, async (key, info, failed) => {
+        if (failed) {
+          this.cache.set(key, { ...this.cache.get(key), failed, checked: Date.now() });
+          return;
         }
-      }));
+        if (info) {
+          if (!this.icons.has(info.project)) {
+            const [machine, root] = JSON.parse(info.project);
+            this.icons.set(info.project, discoverProjectIcon(info.project, projectName(root), root, !machine).catch(() => null));
+          }
+          info.logo = await this.icons.get(info.project);
+        }
+        const checked = Date.now();
+        this.cache.set(key, { info, at: checked, checked });
+      });
       this.refreshing = false;
       cx.notify();
     });
@@ -322,7 +258,7 @@ export default class Projects extends View {
       const active = open.find(space => space.active);
       const activity = activityByCheckout.get(checkout) ?? "idle";
       if (folded && activity === "idle") continue;
-      const target = active ?? open[0];
+      const target = preferredSpace(open);
       const label = branchCounts.get(tree.branch) > 1 ? `${tree.branch} · ${basename(tree.path)}` : tree.branch;
       const key = locationKey(machine, tree.path);
       let changedAt = 0;
@@ -330,7 +266,7 @@ export default class Projects extends View {
       for (const agent of checkout.agents) changedAt = Math.max(changedAt, agent.changedAt ?? 0);
       const row = this.row(`tree-${key}`, t, false).h(30)
         .tooltip(`${tree.path} · ${STATUS_LABELS[activity]}`)
-        .on_click(() => target ? run("space.select", { id: target.id }) : run("space.new", { folder: tree.path, machine: machine ?? "" }))
+        .on_click(() => openCheckout(machine, tree.path, project.trees, this.cache))
         .when(!!target, el => el.on_mouse_down("right", () => this.spaceMenu(target)))
         .child(icon("branch", target ? t.accent : t.dim))
         .child(h_flex().flex_1().min_w(0).gap(7).items_center()
@@ -398,6 +334,8 @@ export default class Projects extends View {
   }
 
   render() {
+    if (this.overlay) return this.overlay.render();
+    if (this.shortcuts) return div();
     const t = theme();
     const { entries, sessions } = locations();
     const shown = focused()?.agent;

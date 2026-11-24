@@ -105,6 +105,8 @@ Leader is Space. Main mappings: `<leader>e` file tree, `<leader>ff` files, `<lea
 
 The `dotfiles-orca` layout puts the project tree on the left, tabs and edge-to-edge terminals in the center, Files and Git Changes on the right, and a full-width status bar. Click **Files** or **Changes** in the tab bar to open the corresponding panel; click the active button again to hide it.
 
+Press **⌘J** in `dotfiles-orca` or choose **Jump to Worktree or Tab** from Herdr's command palette. With no query, it lists the current space's tabs first, then open spaces. Type words from a project, branch, folder, or tab title to find targets across spaces, including idle or unopened worktrees of known projects. Use **↑/↓** and **Enter** to switch; an unopened worktree opens a terminal in that checkout on its own machine. The shortcut does not replace a personal binding or the stock **⌘P** picker.
+
 In **Projects**, click a repository name to switch between all checkouts and only those with an agent working, waiting for input, or marked done. A checkout disappears from the filtered view once all its agents are idle. Herdr marks a finished agent's pane idle once viewed. In both views, the primary checkout is first when visible. Click a checkout to switch to its space or open one in that folder. Each project's view is saved locally. Branches without a checkout are not listed.
 
 Agents appear under their own checkout. Click an agent to focus it. Agents outside Git remain under their space. Projects, checkouts, and agents show a status indicator only when working, waiting for input, or just finished. A project or checkout shows working while any of its agents is running.
