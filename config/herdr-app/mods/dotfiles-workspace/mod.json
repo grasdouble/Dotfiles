@@ -1,0 +1,14 @@
+{
+  "place": "none",
+  "title": "Workspace Files and Changes",
+  "focusable": true,
+  "overlay": { "kind": "popup", "at": "top", "offset": 48, "width": 640, "height": 0.75 },
+  "palette": [
+    {
+      "title": "Recover Draft",
+      "command": "mod.open",
+      "args": { "name": "dotfiles-workspace" },
+      "words": "unsaved editor file restore"
+    }
+  ]
+}

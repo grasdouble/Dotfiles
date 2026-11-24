@@ -107,6 +107,12 @@ The `dotfiles-orca` layout puts the project tree on the left, tabs and edge-to-e
 
 Press **⌘J** in `dotfiles-orca` or choose **Jump to Worktree or Tab** from Herdr's command palette. With no query, it lists the current space's tabs first, then open spaces. Type words from a project, branch, folder, or tab title to find targets across spaces, including idle or unopened worktrees of known projects. Use **↑/↓** and **Enter** to switch; an unopened worktree opens a terminal in that checkout on its own machine. The shortcut does not replace a personal binding or the stock **⌘P** picker.
 
+**Files** and **Changes** follow the Git worktree containing the active space's configured folder, not the terminal's working directory. Outside Git, Files uses the space folder. Click a file to open or reuse a central editor tab for that file and machine. Save local UTF-8 text files (up to 1 MiB) with **⌘S** or **Save**; remote tabs are read-only.
+
+Clean editors reload when the file changes. If you have unsaved edits, **View Disk** shows the changed version; **Start from Disk** uses it as the new baseline and keeps the previous draft for reference. Herdr never saves the working file automatically. Drafts survive tab closure and restart as private, unencrypted copies in Herdr's `data/dotfiles-workspace/drafts-v1` directory. Use **Recover Draft** from the command palette to copy or discard a draft even if the original file is gone.
+
+**Changes** separates **Staged** (`HEAD` to index) and **Unstaged** (index to disk, including untracked files). Click a row to open a live, read-only unified diff tab; **↑ Hunk** and **↓ Hunk** jump between changes. Each tab keeps its original file and comparison mode. Stage and commit in the terminal.
+
 In **Projects**, click a repository name to switch between all checkouts and only those with an agent working, waiting for input, or marked done. A checkout disappears from the filtered view once all its agents are idle. Herdr marks a finished agent's pane idle once viewed. In both views, the primary checkout is first when visible. Click a checkout to switch to its space or open one in that folder. Each project's view is saved locally. Branches without a checkout are not listed.
 
 Agents appear under their own checkout. Click an agent to focus it. Agents outside Git remain under their space. Projects, checkouts, and agents show a status indicator only when working, waiting for input, or just finished. A project or checkout shows working while any of its agents is running.
@@ -117,7 +123,7 @@ The **Projects** toolbar can collapse the project list, focus an agent waiting f
 
 Project headers use a logo or favicon from the local primary checkout when found, otherwise a colored initial. To set a logo explicitly, save a PNG or WebP (up to 256 KiB) as `data/dotfiles-projects/icons/<project-name>.png` or `.webp` under `${HERDR_APP_HOME:-$HOME/.config/herdr-app}`. Switch to another layout and back to pick up a new icon. No images are fetched from the network.
 
-Run `bash main.sh install herdr-app` from a checkout you intend to keep. The recipe links the Orca layout and Projects mod under `${HERDR_APP_HOME:-$HOME/.config/herdr-app}`, even if the app is already installed. It leaves conflicting files or links untouched and does not change the active layout.
+Run `bash main.sh install herdr-app` from a checkout you intend to keep. The recipe links the Orca layout and its Projects and Workspace mods under `${HERDR_APP_HOME:-$HOME/.config/herdr-app}`, even if the app is already installed. It leaves conflicting files or links untouched and does not change the active layout.
 
 To activate the layout, open Herdr App and run:
 
@@ -174,13 +180,13 @@ config/
 ├── nvim/                     # Neovim config
 ├── omp/                      # OMP settings, pinned plugins, and extension
 ├── herdr/                    # Herdr TUI config and custom commands
-└── herdr-app/                # Herdr App layout and projects mod
+└── herdr-app/                # Herdr App layout and mods
 lib/
 ├── programs/
 │   ├── manager.mjs           # Catalog, Homebrew inventory, install/remove
 │   ├── reinstall-selection.mjs
 │   ├── colima/               # Colima plus QEMU, Docker CLI, and Buildx bundle
-│   ├── herdr-app/            # Orca layout and Projects mod linking recipe
+│   ├── herdr-app/            # Orca layout and mods linking recipe
 │   ├── neovim/               # Neovim config and Tree-sitter CLI bundle recipe
 │   └── omp/
 │       ├── recipe.mjs         # Node lifecycle recipe

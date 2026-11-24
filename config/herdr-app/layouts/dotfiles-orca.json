@@ -112,8 +112,8 @@
                       "type": "stack",
                       "active": "files",
                       "children": [
-                        { "id": "files", "type": "block", "content": { "mod": "files" } },
-                        { "id": "changes", "type": "block", "content": { "mod": "changes" } }
+                        { "id": "files", "type": "block", "content": { "mod": "dotfiles-workspace", "props": { "view": "files" } } },
+                        { "id": "changes", "type": "block", "content": { "mod": "dotfiles-workspace", "props": { "view": "changes" } } }
                       ]
                     }
                   ]
