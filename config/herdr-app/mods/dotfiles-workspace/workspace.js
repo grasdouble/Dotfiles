@@ -1,4 +1,4 @@
-import { exec, home, spaces } from "herdr";
+import { exec, home, panes, spaces } from "herdr";
 
 const windowsPath = path => /^(?:[A-Za-z]:[\\/]|\\\\)/.test(path);
 const slash = path => windowsPath(path) ? path.replace(/\\/g, "/") : path;
@@ -8,7 +8,14 @@ export const joinPath = (root, path) => `${slash(root).replace(/\/+$/, "")}/${pa
 export function activeWorkspace() {
   const space = spaces().find(space => space.active);
   if (!space) return null;
-  return { id: space.id, folder: space.folder || (space.machine ? null : home()), machine: space.machine ?? null };
+  // Match Projects: use the first terminal folder in space tab order, even on an editor tab.
+  const livePanes = panes();
+  let folder;
+  for (const tab of space.tabs) {
+    folder = livePanes.find(pane => pane.tab === tab.id && pane.cwd)?.cwd;
+    if (folder) break;
+  }
+  return { id: space.id, folder: folder || space.folder || (space.machine ? null : home()), machine: space.machine ?? null };
 }
 
 // Read-only Git commands must not refresh the index or launch a filesystem monitor.

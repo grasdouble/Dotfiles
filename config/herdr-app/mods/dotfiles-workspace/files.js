@@ -55,15 +55,16 @@ export class FilesPanel {
   }
 
   async loadDirectory(context, path) {
+    const root = context.root;
     try {
-      const entries = await listDirectory(path ? joinPath(context.root, path) : context.root, context.workspace.machine);
-      if (!this.current(context) || (path && !context.expanded.has(path))) return;
+      const entries = await listDirectory(path ? joinPath(root, path) : root, context.workspace.machine);
+      if (!this.current(context) || root !== context.root || (path && !context.expanded.has(path))) return;
       context.directories.set(path, {
         entries: entries.slice(0, MAX_FOLDER).sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)),
         limited: entries.length > MAX_FOLDER,
       });
     } catch (error) {
-      if (this.current(context) && (!path || context.expanded.has(path))) {
+      if (this.current(context) && root === context.root && (!path || context.expanded.has(path))) {
         context.directories.set(path, { error: error.message ?? String(error) });
       }
     }
@@ -83,7 +84,17 @@ export class FilesPanel {
             // A folder is still browsable when Git is missing or cannot read it.
             context.rootError = error.message ?? String(error);
           }
-          context.root = context.repo ?? workspace.folder;
+          if (!this.current(context)) return;
+          const root = context.repo ?? workspace.folder;
+          if (root && root !== context.root) {
+            const location = JSON.stringify([workspace.machine, root]);
+            if (!this.expansions.has(location)) this.expansions.set(location, new Set());
+            context.expanded = this.expansions.get(location);
+            context.directories.clear();
+            context.marks.clear();
+            context.pending = new Set();
+            context.root = root;
+          }
         }
         if (!context.root || !this.current(context)) return;
         await this.loadDirectory(context, "");
@@ -128,11 +139,12 @@ export class FilesPanel {
       }
     } else {
       context.expanded.add(path);
-      if (!context.directories.has(path) && !context.pending.has(path)) {
-        context.pending.add(path);
+      const { pending } = context;
+      if (!context.directories.has(path) && !pending.has(path)) {
+        pending.add(path);
         cx.spawn(async cx => {
           try { await this.loadDirectory(context, path); }
-          finally { context.pending.delete(path); cx.notify(); }
+          finally { pending.delete(path); cx.notify(); }
         });
       }
     }
@@ -170,9 +182,7 @@ export class FilesPanel {
     const workspace = activeWorkspace();
     const key = JSON.stringify(workspace);
     if (key !== this.context?.key) {
-      const location = JSON.stringify([workspace?.machine, workspace?.folder]);
-      if (!this.expansions.has(location)) this.expansions.set(location, new Set());
-      this.context = { key, workspace, expanded: this.expansions.get(location), directories: new Map(), marks: new Map(), pending: new Set(), pollAt: 0 };
+      this.context = { key, workspace, directories: new Map(), marks: new Map(), pollAt: 0 };
       this.refresh(this.context, cx);
     } else if (window()?.active !== false && Date.now() >= this.context.pollAt) {
       this.refresh(this.context, cx);
