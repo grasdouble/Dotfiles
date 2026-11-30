@@ -35,14 +35,6 @@
       "appdir": "/Applications/AI"
     },
     {
-      "id": "herdr-app",
-      "active": true,
-      "name": "Herdr",
-      "package": "herdr-app",
-      "appdir": "/Applications/AI",
-      "recipe": "herdr-app-config"
-    },
-    {
       "id": "lm-studio",
       "active": true,
       "name": "LM Studio",

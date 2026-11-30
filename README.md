@@ -101,38 +101,6 @@ The Neovim catalog entry bundles Homebrew's `tree-sitter-cli` formula; install a
 
 Leader is Space. Main mappings: `<leader>e` file tree, `<leader>ff` files, `<leader>fg` project search, `<leader>bn`/`<leader>bp` next/previous buffer, `<leader>bd` close buffer, `<leader>xx` workspace diagnostics, `<leader>xX` buffer diagnostics, `<leader>cs` document symbols, `<leader>cl` LSP references/definitions, `<leader>db` breakpoint, `<leader>du` debugger UI, `<leader>dt` nearest Go test, `<F5>` continue, `<F10>` step over, `<F11>` step into, `<F12>` step out, `gd` definition, `gr` references, `K` hover, `<leader>rn` rename, `<leader>ca` code action, and `<leader>f` format. Open `:help dotfile` inside Neovim for the English guide; the French version is `:help dotfile-fr`.
 
-## Herdr App
-
-The `dotfiles-orca` layout puts the project tree on the left, tabs and edge-to-edge terminals in the center, Files and Git Changes on the right, and a full-width status bar. Click **Files** or **Changes** in the tab bar to open the corresponding panel; click the active button again to hide it.
-
-Press **⌘J** in `dotfiles-orca` or choose **Jump to Worktree or Tab** from Herdr's command palette. With no query, it lists the current space's tabs first, then open spaces. Type words from a project, branch, folder, or tab title to find targets across spaces, including idle or unopened worktrees of known projects. Use **↑/↓** and **Enter** to switch; an unopened worktree opens a terminal in that checkout on its own machine. The shortcut does not replace a personal binding or the stock **⌘P** picker.
-
-**Files** and **Changes** resolve the active space's Git worktree from its first terminal's working directory, in tab order, just like **Projects**. With no terminal directory, they use the space's configured folder. Outside Git, Files shows the directory itself. Click a file to open or reuse a central editor tab for that file and machine. Save local UTF-8 text files (up to 1 MiB) with **⌘S** or **Save**; remote tabs are read-only.
-
-Clean editors reload when the file changes. If you have unsaved edits, **View Disk** shows the changed version; **Start from Disk** uses it as the new baseline and keeps the previous draft for reference. Herdr never saves the working file automatically. Drafts survive tab closure and restart as private, unencrypted copies in Herdr's `data/dotfiles-workspace/drafts-v1` directory. Use **Recover Draft** from the command palette to copy or discard a draft even if the original file is gone.
-
-**Changes** separates **Staged** (`HEAD` to index) and **Unstaged** (index to disk, including untracked files). Click a row to open a live, read-only unified diff tab; **↑ Hunk** and **↓ Hunk** jump between changes. Each tab keeps its original file and comparison mode. Stage and commit in the terminal.
-
-In **Projects**, click a repository name to switch between all checkouts and only those with an agent working, waiting for input, or marked done. A checkout disappears from the filtered view once all its agents are idle. Herdr marks a finished agent's pane idle once viewed. In both views, the primary checkout is first when visible. Click a checkout to switch to its space or open one in that folder. Each project's view is saved locally. Branches without a checkout are not listed.
-
-Agents appear under their own checkout. Click an agent to focus it. Agents outside Git remain under their space. Projects, checkouts, and agents show a status indicator only when working, waiting for input, or just finished. A project or checkout shows working while any of its agents is running.
-
-The selected checkout is outlined as a card. The home icon marks the primary checkout; worktrees and agents show time since their tab state last changed when Herdr has a timestamp. When multiple agents share a checkout, even in separate panes or tabs, click the **N agents** row to fold or unfold them without affecting their terminals. Herdr remembers this setting per checkout. A single agent is shown directly.
-
-The **Projects** toolbar can collapse the project list, focus an agent waiting for input or done, filter idle worktrees across projects, open a folder, or create a space.
-
-Project headers use a logo or favicon from the local primary checkout when found, otherwise a colored initial. To set a logo explicitly, save a PNG or WebP (up to 256 KiB) as `data/dotfiles-projects/icons/<project-name>.png` or `.webp` under `${HERDR_APP_HOME:-$HOME/.config/herdr-app}`. Switch to another layout and back to pick up a new icon. No images are fetched from the network.
-
-Run `bash main.sh install herdr-app` from a checkout you intend to keep. The recipe links the Orca layout and its Projects and Workspace mods under `${HERDR_APP_HOME:-$HOME/.config/herdr-app}`, even if the app is already installed. It leaves conflicting files or links untouched and does not change the active layout.
-
-To activate the layout, open Herdr App and run:
-
-```bash
-herdr-app do layout.switch --name dotfiles-orca
-```
-
-To return to the stock layout, run `herdr-app do layout.switch --name main`.
-
 ## Herdr TUI
 
 Herdr settings and custom commands are versioned under `config/herdr/`. The top tab bar shows zoom and the clock; `Ctrl+B`, then `Shift+C` (`prefix+shift+c`) opens a tab with two split terminals. OMP session details are shown in OMP’s native Dotfiles widget instead of Herdr.
@@ -157,6 +125,8 @@ The LLM Tools bundle also runs `lib/programs/omp/scripts/link_config.sh`, which 
 
 The repository also includes a native OMP extension in `config/omp/extensions/dotfiles-info.ts`. The LLM Tools bundle links it into the active OMP agent directory; to link it manually, run `bash lib/programs/omp/scripts/link_extension.sh`, then restart OMP so it loads the extension. The widget shows session, model, provider, project, Git status, context usage, and the active provider's quota when OMP reports one. It uses OMP's supported custom-widget API and appears above the editor without taking keyboard focus. Context, model, session, and project data refresh on OMP turn, session, and mode events. Direct `/switch`, `/model`, `/models`, and `/effort` commands with arguments trigger a refresh after OMP applies the model or thinking-level change; changes made in interactive pickers or with `Shift+Tab` are reflected at the next turn because OMP exposes no model/thinking-level event. Git status refreshes at session start/switch/branch/tree, turn start/end, agent end, and after Bash/edit/write tool results; changes made outside OMP appear on the next such event. Quota rendering uses OMP's normalized per-provider reports, including each limit window, remaining percentage, reset time, and saved reset credits; each window is colored independently (green at 50%+ remaining, warning at 20–49%, red below 20% or when exhausted). Provider-specific APIs and credentials remain managed by OMP. Quota data refreshes at most once per minute. Use `/dotfiles-info show`, `/dotfiles-info hide`, and `/dotfiles-info refresh` to control the widget. Running `/dotfiles-info` without an option (or with an unsupported option) displays command help.
 
+The widget shows the configured `DEFAULT`, `FAST`, and `GOOD` model roles even when the preset is `Custom`. Only roles without an assignment are marked `Unavailable`.
+
 On OMP 19.2.0, the widget uses the `@oh-my-pi/pi-tui/text/width` API for ANSI-aware truncation and column widths; the old width helpers are no longer exported from the `@oh-my-pi/pi-tui` root.
 
 The `dotfiles` Zsh alias in `config/zsh/zsh_aliases.zsh` dispatches through `main.sh`, giving one entry point for the interactive program manager and the CLI commands (`dotfiles list`, `dotfiles install`, `dotfiles doctor`, `dotfiles core`, and others). On first use, app-management commands install the repository's Node.js dependencies automatically; `dotfiles core` remains available without them.
@@ -179,14 +149,12 @@ config/
 ├── asdf/                     # Runtime versions and npm globals
 ├── nvim/                     # Neovim config
 ├── omp/                      # OMP settings, pinned plugins, and extension
-├── herdr/                    # Herdr TUI config and custom commands
-└── herdr-app/                # Herdr App layout and mods
+└── herdr/                    # Herdr TUI config and custom commands
 lib/
 ├── programs/
 │   ├── manager.mjs           # Catalog, Homebrew inventory, install/remove
 │   ├── reinstall-selection.mjs
 │   ├── colima/               # Colima plus QEMU, Docker CLI, and Buildx bundle
-│   ├── herdr-app/            # Orca layout and mods linking recipe
 │   ├── neovim/               # Neovim config and Tree-sitter CLI bundle recipe
 │   └── omp/
 │       ├── recipe.mjs         # Node lifecycle recipe

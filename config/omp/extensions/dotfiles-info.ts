@@ -131,13 +131,12 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
           ? `~${ctx.cwd.slice(home.length)}`
           : ctx.cwd;
       const roleModels = presets.modelRoles;
-      const vibeModels = roleModels
-        ? {
-            default: roleModels.default,
-            fast: roleModels.fast_worker,
-            good: roleModels.good_worker,
-          }
-        : undefined;
+      const settings = pi.pi.settings;
+      const vibeModels = {
+        default: roleModels?.default ?? settings.getModelRole("default"),
+        fast: roleModels?.fast_worker ?? settings.getModelRole("fast_worker"),
+        good: roleModels?.good_worker ?? settings.getModelRole("good_worker"),
+      };
       widgetData = {
         version: versionLabel || "unknown version",
         session: pi.getSessionName() || "Unnamed",

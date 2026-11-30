@@ -7,7 +7,7 @@ export type WidgetData = {
   version: string;
   session: string;
   preset: string;
-  vibeModels: { default?: string; fast?: string; good?: string } | undefined;
+  vibeModels: { default?: string; fast?: string; good?: string };
   project: string;
   git: string;
   gitColor: WidgetColor;
@@ -53,12 +53,13 @@ export function mountWidget(
           return `${leftText}${" ".repeat(leftPadding)}${middleText}${" ".repeat(middlePadding)}${rightText}${" ".repeat(rightPadding)}`;
         };
         const formatRoleModel = (label: string, model: string | undefined) => {
-          const value = model ?? "Unavailable";
-          const match = value.match(/^(.*?)(:(?:off|minimal|low|medium|high|max|xhigh|auto))$/i);
+          const heading = theme.fg("accent", label);
+          if (!model) return `${heading} ${theme.fg("muted", "Unavailable")}`;
+          const match = model.match(/^(.*?)(:(?:off|minimal|low|medium|high|max|xhigh|auto))$/i);
           const formattedModel = match
             ? `${theme.fg("text", match[1])}${theme.fg("warning", match[2])}`
-            : theme.fg("text", value);
-          return `${theme.fg("accent", label)} ${formattedModel}`;
+            : theme.fg("text", model);
+          return `${heading} ${formattedModel}`;
         };
         const context =
           data.usage && data.contextPercent !== undefined
@@ -80,15 +81,11 @@ export function mountWidget(
         return [
           theme.fg("muted", "─".repeat(width)),
           ...rows.slice(0, 1).map(layoutRow),
-          layoutRow(
-            data.vibeModels
-              ? [
-                  formatRoleModel("DEFAULT", data.vibeModels.default),
-                  formatRoleModel("FAST", data.vibeModels.fast),
-                  formatRoleModel("GOOD", data.vibeModels.good),
-                ]
-              : [theme.fg("muted", "Unavailable"), "", ""],
-          ),
+          layoutRow([
+            formatRoleModel("DEFAULT", data.vibeModels.default),
+            formatRoleModel("FAST", data.vibeModels.fast),
+            formatRoleModel("GOOD", data.vibeModels.good),
+          ]),
           ...rows.slice(1).map(layoutRow),
           ...data.quotaLines.map((segments) =>
             truncate(

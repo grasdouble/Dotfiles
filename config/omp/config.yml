@@ -1,7 +1,7 @@
 modelRoles:
-  default: openai-codex/gpt-6.2-sol:medium
-  fast_worker: openai-codex/gpt-6-luna:low
-  good_worker: openai-codex/gpt-6-luna:high
+  default: github-copilot/gpt-6.2-sol:high
+  fast_worker: github-copilot/gpt-6-luna-1m:medium
+  good_worker: github-copilot/gpt-6.2-sol:high
 modelPresets:
   # ──────────────────────────────────────────────────
   # NORMAL — Développement interactif sans Vibe
@@ -220,10 +220,10 @@ display:
 browser:
   relay: true
 colorBlindMode: false
-defaultThinkingLevel: medium
+defaultThinkingLevel: high
 images:
   blockImages: false
 update:
-  auto: false
+  auto: true
 collab:
   autoStart: false
