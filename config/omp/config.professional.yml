@@ -1,8 +1,10 @@
+extensions:
+  - ~/Developments/smouillour/Daily-log/extensions/daily-log.ts
 modelRoles:
-  default: github-copilot/gpt-6-luna-1m:medium
+  default: github-copilot/gpt-6.2-sol:medium
   fast_worker: github-copilot/gpt-6-luna-1m:low
   good_worker: github-copilot/gpt-6-luna-1m:high
-  Jarvis: github-copilot/gpt-6-luna-1m:medium
+
 modelPresets:
   # ──────────────────────────────────────────────────
   # NORMAL — Développement interactif sans Vibe
@@ -105,7 +107,7 @@ modelPresets:
   # ──────────────────────────────────────────────────
   vibe-6-architecture:
     modelRoles:
-      default: github-copilot/gpt-6-astra:medium
+      default: github-copilot/gpt-6.2-astra:medium
       fast_worker: github-copilot/gpt-6-luna-1m:medium
       good_worker: github-copilot/gpt-6.2-sol:high
     defaultThinkingLevel: medium
@@ -162,13 +164,13 @@ terminal:
   showProgress: true
 hideThinkingBlock: true
 display:
-  hideToolActivity: true
   subagentLivePreview: true
   pinnedAgents: collapsed
   showTokenUsage: false
   showTurnTime: false
   smoothStreaming: true
   collapseCompacted: false
+  toolActivity: hidden
 browser:
   relay: true
 colorBlindMode: false
@@ -176,6 +178,6 @@ defaultThinkingLevel: medium
 images:
   blockImages: false
 update:
-  auto: false
+  auto: true
 collab:
-  autoStart: off
+  autoStart: "off"
