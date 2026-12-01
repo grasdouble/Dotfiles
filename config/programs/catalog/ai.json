@@ -56,6 +56,13 @@
       "appdir": "/Applications/AI"
     },
     {
+      "id": "pen",
+      "active": true,
+      "name": "Pen",
+      "package": "pen",
+      "appdir": "/Applications/AI"
+    },
+    {
       "id": "opencode-desktop",
       "active": false,
       "name": "OpenCode Desktop",
