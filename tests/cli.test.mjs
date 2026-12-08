@@ -12,8 +12,9 @@ import { statusFor } from '../bin/ui/dashboard.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = path.join(root, 'bin/dotfiles.mjs');
+const launcher = path.join(root, 'main.sh');
 
-function runCli(args, { formulas = [], casks = [], leaves = [], caskInfo = '{"casks":[]}', keepHome = false, setup, failBrewReinstall = false, failBrewList = '', brewListError = '', fakeInstallRoot } = {}) {
+function runCli(args, { formulas = [], casks = [], leaves = [], caskInfo = '{"casks":[]}', keepHome = false, setup, failBrewReinstall = false, failBrewList = '', brewListError = '', fakeInstallRoot, viaLauncher = false } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dotfiles-cli-'));
   const bin = path.join(temp, 'bin');
   fs.mkdirSync(bin);
@@ -22,12 +23,14 @@ function runCli(args, { formulas = [], casks = [], leaves = [], caskInfo = '{"ca
   fs.writeFileSync(brew, `#!/bin/sh\nif [ "$1" = "--prefix" ]; then printf '/opt/homebrew\\n'; exit 0; fi\nif [ "$1" = "list" ] && [ "$2" = "--$FAIL_BREW_LIST" ]; then\n  printf '%s\\n' "$BREW_LIST_ERROR" >&2\n  exit 1\nfi\nif [ "$1" = "reinstall" ]; then\n  printf '%s\\n' "$*" >> "$HOME/brew-actions"\n  if [ "$FAIL_BREW_REINSTALL" = "1" ]; then exit 1; fi\n  if [ -n "$FAKE_INSTALL_ROOT" ]; then\n    for arg in "$@"; do case "$arg" in --appdir=*) appdir="\${arg#--appdir=}";; esac; done\n    mkdir -p "$FAKE_INSTALL_ROOT$appdir/LM Studio.app"\n  fi\nfi\ncase "$1 $2" in\n  'list --formula') printf '%s\\n' ${formulas.map((value) => `'${value.replaceAll("'", "'\\''")}'`).join(' ')} ;;\n  'list --cask') printf '%s\\n' ${casks.map((value) => `'${value.replaceAll("'", "'\\''")}'`).join(' ')} ;;\n  'leaves ') printf '%s\\n' ${leaves.map((value) => `'${value.replaceAll("'", "'\\''")}'`).join(' ')} ;;\n  'info --json=v2') printf 'called\\n' >> "$HOME/brew-info-calls"; printf '%s\\n' '${resolvedCaskInfo}' ;;\n  *) exit 0 ;;\nesac\n`);
   fs.chmodSync(brew, 0o755);
   setup?.(temp);
-  const result = spawnSync(process.execPath, [cli, ...args], {
+  const result = spawnSync(viaLauncher ? 'bash' : process.execPath, [viaLauncher ? launcher : cli, ...args], {
     cwd: root,
     encoding: 'utf8',
     env: {
       ...process.env,
-      PATH: `${bin}:${process.env.PATH}`,
+      PATH: `${bin}:${path.dirname(process.execPath)}:${process.env.PATH}`,
+      TERM: 'dumb',
+      LOG_DIR: path.join(temp, 'logs'),
       HOME: temp,
       FAIL_BREW_REINSTALL: failBrewReinstall ? '1' : '0',
       FAIL_BREW_LIST: failBrewList,
@@ -38,6 +41,123 @@ function runCli(args, { formulas = [], casks = [], leaves = [], caskInfo = '{"ca
   if (!keepHome) fs.rmSync(temp, { recursive: true, force: true });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr, home: keepHome ? temp : null };
 }
+
+test('shell launcher prints CLI usage by default and for explicit help', () => {
+  for (const args of [[], ['--help'], ['-h']]) {
+    const result = runCli(args, { viaLauncher: true });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^Usage:/m);
+    assert.match(result.stdout, /dotfiles list \[--category NAME\] \[--json\]/);
+    assert.match(result.stdout, /^  dotfiles --tui\s+Open the interactive program manager$/m);
+    assert.match(result.stdout, /dotfiles doctor \[--repair\]/);
+    assert.doesNotMatch(result.stdout, /Checking prerequisites/);
+  }
+});
+
+test('shell launcher requires a terminal for --tui', () => {
+  const result = runCli(['--tui'], { viaLauncher: true });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /Interactive mode requires a terminal/);
+});
+
+test('shell launcher accepts long command aliases and forwards their arguments', () => {
+  const options = { viaLauncher: true, casks: ['rectangle'] };
+  const list = runCli(['--list', '--category', 'Tools', '--json'], options);
+  assert.equal(list.status, 0, list.stderr);
+  const programs = JSON.parse(list.stdout);
+  assert.ok(programs.every(({ category }) => category === 'Tools'));
+  assert.equal(programs.find(({ id }) => id === 'rectangle').installed, true);
+
+  const profiles = runCli(['--profiles'], options);
+  assert.equal(profiles.status, 0, profiles.stderr);
+  assert.match(profiles.stdout, /^pro: .*\bcolima\b/m);
+
+  for (const flag of ['--drift', '--dirft']) {
+    const drift = runCli([flag, '--json'], options);
+    assert.equal(drift.status, 0, drift.stderr);
+    assert.ok(JSON.parse(drift.stdout).missing.some(({ id }) => id === 'clop'));
+  }
+
+  const install = runCli(['--install', 'jq', '--dry-run'], options);
+  assert.equal(install.status, 0, install.stderr);
+  assert.match(install.stdout, /brew "install" "--formula" "jq"/);
+
+  const remove = runCli(['--remove', 'rectangle', '--dry-run'], options);
+  assert.equal(remove.status, 0, remove.stderr);
+  assert.match(remove.stdout, /brew "uninstall" "--cask" "rectangle"/);
+});
+
+const staleToolVersions = 'deleted-worktree/config/asdf/tool-versions';
+
+function setupBrokenAsdf(home) {
+  fs.symlinkSync(path.join(home, staleToolVersions), path.join(home, '.tool-versions'));
+  fs.writeFileSync(path.join(home, 'bin', 'node'), `#!/bin/sh
+[ "$1" = '--version' ] || exit 2
+if [ ! -r "$HOME/.tool-versions" ]; then
+  printf 'No version is set for command node\\n' >&2
+  exit 1
+fi
+printf 'v26.13.1\\n'
+`, { mode: 0o755 });
+}
+
+test('doctor reports a broken tool-versions link and the Node error without changing the home', (t) => {
+  const result = runCli(['--doctor'], { viaLauncher: true, keepHome: true, setup: setupBrokenAsdf });
+  t.after(() => fs.rmSync(result.home, { recursive: true, force: true }));
+  assert.equal(result.status, 0, result.stderr);
+  const oldTarget = path.join(result.home, staleToolVersions);
+  assert.match(result.stdout, /~\/\.tool-versions \(broken symlink\) → /);
+  assert.ok(result.stdout.includes(oldTarget));
+  assert.match(result.stdout, /Node\.js failed to start/);
+  assert.match(result.stdout, /No version is set for command node/);
+  assert.equal(fs.readlinkSync(path.join(result.home, '.tool-versions')), oldTarget);
+  assert.equal(fs.existsSync(path.join(result.home, '.p10k.zsh')), false);
+  assert.equal(fs.existsSync(path.join(result.home, '.dotfiles-logs')), false);
+});
+
+test('doctor --repair restores Dotfiles links before checking Node', (t) => {
+  const result = runCli(['doctor', '--repair'], { viaLauncher: true, keepHome: true, setup: setupBrokenAsdf });
+  t.after(() => fs.rmSync(result.home, { recursive: true, force: true }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /~\/\.tool-versions \(repaired\)/);
+  assert.match(result.stdout, /Node\.js v26\.13\.1/);
+  assert.equal(fs.readlinkSync(path.join(result.home, '.tool-versions')), path.join(root, 'config/asdf/tool-versions'));
+  assert.equal(fs.readlinkSync(path.join(result.home, '.p10k.zsh')), path.join(root, 'config/zsh/p10k.zsh'));
+});
+
+test('doctor --repair preserves user files and valid or unrelated links', (t) => {
+  for (const kind of ['file', 'valid link', 'broken link']) {
+    const result = runCli(['--doctor', '--repair'], {
+      viaLauncher: true,
+      keepHome: true,
+      setup(home) {
+        const config = path.join(home, '.tool-versions');
+        if (kind === 'file') fs.writeFileSync(config, 'nodejs system\n');
+        else {
+          if (kind === 'valid link') fs.writeFileSync(path.join(home, 'custom-versions'), 'nodejs system\n');
+          fs.symlinkSync('custom-versions', config);
+        }
+      },
+    });
+    t.after(() => fs.rmSync(result.home, { recursive: true, force: true }));
+    assert.equal(result.status, 0, result.stderr);
+    const config = path.join(result.home, '.tool-versions');
+    if (kind === 'file') {
+      assert.equal(fs.lstatSync(config).isFile(), true);
+      assert.equal(fs.readFileSync(config, 'utf8'), 'nodejs system\n');
+    } else {
+      assert.equal(fs.readlinkSync(config), 'custom-versions');
+    }
+  }
+});
+
+test('doctor rejects --repair with --dry-run without changing links', (t) => {
+  const result = runCli(['--doctor', '--repair', '--dry-run'], { viaLauncher: true, keepHome: true, setup: setupBrokenAsdf });
+  t.after(() => fs.rmSync(result.home, { recursive: true, force: true }));
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /--repair cannot be combined with --dry-run/);
+  assert.equal(fs.readlinkSync(path.join(result.home, '.tool-versions')), path.join(result.home, staleToolVersions));
+});
 
 test('each category catalog separates formula and cask arrays', () => {
   const index = JSON.parse(fs.readFileSync(path.join(root, 'config/programs.json'), 'utf8'));

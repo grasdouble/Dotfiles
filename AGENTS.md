@@ -2,7 +2,7 @@
 
 ## Overview
 
-Personal dotfiles for bootstrapping a macOS development environment. `main.sh core` installs the base environment; after Node.js and `npm ci` are available, `main.sh` opens the Ink program manager for individual programs, categories, and profiles.
+Personal dotfiles for bootstrapping a macOS development environment. `main.sh core` installs the base environment. Once Node.js is available, `main.sh` shows CLI help and `main.sh --tui` opens the Ink program manager for individual programs, categories, and profiles.
 
 ## Running the setup
 
@@ -10,7 +10,7 @@ Personal dotfiles for bootstrapping a macOS development environment. `main.sh co
 # Base prerequisites:
 bash main.sh core
 npm ci
-bash main.sh
+bash main.sh --tui
 ```
 
 ## Architecture

@@ -114,7 +114,7 @@ print_post_install() {
     echo -e "     ${BOLD}source ~/.zshrc${RESET}  or open a new terminal"
     echo ""
     echo -e "  ${GREEN}2.${RESET} Manage applications separately:"
-    echo -e "     ${BOLD}npm ci && bash main.sh${RESET}"
+    echo -e "     ${BOLD}npm ci && bash main.sh --tui${RESET}"
     echo -e "     (Run after Node.js is available.)"
     echo ""
     echo -e "  ${YELLOW}Manual steps:${RESET}"

@@ -2,11 +2,12 @@
 
 # ============================================================================
 # Dotfiles CLI
-# Usage: bash main.sh [core|list|install|remove|profiles|update|doctor]
+# Usage: bash main.sh [--tui | core | <command>] (no arguments shows help)
 # Base setup installs only Brew, Git, Zsh, and ASDF; apps use the Ink manager.
 # ============================================================================
 DRY_RUN=false
 DOCTOR_MODE=false
+DOCTOR_REPAIR=false
 UPDATE_MODE=false
 declare -a CLI_SELECTED=("" "" "" "")  # Brew, Git, Zsh, ASDF
 
@@ -15,6 +16,7 @@ parse_args() {
         case "$arg" in
             --dry-run)    DRY_RUN=true ;;
             --doctor)     DOCTOR_MODE=true ;;
+            --repair)     DOCTOR_REPAIR=true ;;
             --update)     UPDATE_MODE=true ;;
             --brew)       CLI_SELECTED[0]=true ;;
             --git)        CLI_SELECTED[1]=true ;;
@@ -58,6 +60,18 @@ source "${_lib}/install/core_setup.sh"
 main() {
     set -uo pipefail  # -e omis intentionnellement : brew list / command -v retournent 1 légitimement
     parse_args "$@"
+    if [[ "$DOCTOR_REPAIR" == true && "$DOCTOR_MODE" != true ]]; then
+        printf '%s\n' 'Error: --repair requires dotfiles doctor.' >&2
+        return 2
+    fi
+    if [[ "$DOCTOR_MODE" == true ]]; then
+        if [[ "$DOCTOR_REPAIR" == true && "$DRY_RUN" == true ]]; then
+            printf '%s\n' 'Error: --repair cannot be combined with --dry-run.' >&2
+            return 2
+        fi
+        run_doctor "$DOCTOR_REPAIR"
+        return $?
+    fi
 
     # Initialize log file
     mkdir -p "$LOG_DIR"
@@ -66,12 +80,6 @@ main() {
     clear
     print_banner
     check_prerequisites
-
-    # Doctor mode — check health then exit
-    if [[ "$DOCTOR_MODE" == true ]]; then
-        run_doctor
-        exit 0
-    fi
 
     # Update non-Homebrew tools without showing the installer menu.
     if [[ "$UPDATE_MODE" == true ]]; then
@@ -92,32 +100,38 @@ main() {
 
 # Guard: only execute main when run directly (not when sourced for testing).
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    if [[ "${1:-}" == "core" ]]; then
-        shift
-        set -- --profile=core "$@"
-    fi
-    # Keep core setup usable before Node dependencies exist; app management uses Ink.
-    if [[ $# -eq 0 || "$1" != -* ]]; then
-        if ! command -v node &>/dev/null; then
-            echo "The Dotfiles program manager requires Node.js 20+. Install or activate Node.js, then run dotfiles again." >&2
-            exit 1
-        fi
-        if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)'; then
-            echo "The Dotfiles program manager requires Node.js 20 or newer." >&2
-            exit 1
-        fi
-        if [[ ! -d "${DOTFILE_PATH}/node_modules/ink" || ! -d "${DOTFILE_PATH}/node_modules/react" ]]; then
-            if ! command -v npm &>/dev/null; then
-                echo "npm is required to install the Dotfiles program manager dependencies." >&2
+    # Keep bootstrap and diagnostics usable without Node. Everything else goes to the CLI.
+    case "${1:-}" in
+        core|--core)
+            main --profile=core "${@:2}"
+            ;;
+        doctor|--doctor)
+            main --doctor "${@:2}"
+            ;;
+        --profile=core|--dry-run|--brew|--git|--zsh|--asdf|--update)
+            main "$@"
+            ;;
+        *)
+            if ! command -v node &>/dev/null; then
+                echo "The Dotfiles program manager requires Node.js 20+. Install or activate Node.js, then run dotfiles again." >&2
                 exit 1
             fi
-            echo "Installing Dotfiles program manager dependencies..."
-            if ! (cd "$DOTFILE_PATH" && npm ci); then
-                echo "Dependency installation failed; see the npm output above." >&2
+            if ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)'; then
+                echo "The Dotfiles program manager requires Node.js 20 or newer." >&2
                 exit 1
             fi
-        fi
-        exec node "${DOTFILE_PATH}/bin/dotfiles.mjs" "$@"
-    fi
-    main "$@"
+            if [[ ! -d "${DOTFILE_PATH}/node_modules/ink" || ! -d "${DOTFILE_PATH}/node_modules/react" ]]; then
+                if ! command -v npm &>/dev/null; then
+                    echo "npm is required to install the Dotfiles program manager dependencies." >&2
+                    exit 1
+                fi
+                echo "Installing Dotfiles program manager dependencies..."
+                if ! (cd "$DOTFILE_PATH" && npm ci); then
+                    echo "Dependency installation failed; see the npm output above." >&2
+                    exit 1
+                fi
+            fi
+            exec node "${DOTFILE_PATH}/bin/dotfiles.mjs" "$@"
+            ;;
+    esac
 fi

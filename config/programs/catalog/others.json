@@ -46,6 +46,13 @@
       "noQuarantine": true
     },
     {
+      "id": "firefox",
+      "active": true,
+      "name": "Mozilla Firefox",
+      "package": "firefox",
+      "appdir": "/Applications/Others"
+    },
+    {
       "id": "garmin-express",
       "active": true,
       "name": "Garmin Express",

@@ -4,6 +4,7 @@
 # DOCTOR MODE — environment health check
 # ============================================================================
 run_doctor() {
+    local repair="$1" repair_status=0
     echo -e "\n${BOLD}${CYAN}━━━ dotfiles doctor ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}\n"
 
     check_tool() {
@@ -12,6 +13,22 @@ run_doctor() {
             echo -e "  ${GREEN}✓${RESET}  $label $(command -v "$cmd" | head -1)"
         else
             echo -e "  ${RED}✗${RESET}  $label ${DIM}(not found)${RESET}"
+        fi
+    }
+
+    check_node() {
+        local executable version
+        if ! executable=$(command -v node); then
+            printf '  %b✗%b  Node.js (not found)\n' "$RED" "$RESET"
+        elif ! version=$(node --version 2>&1); then
+            printf '  %b✗%b  Node.js failed to start (%s)\n' "$RED" "$RESET" "$executable"
+            if [[ -n "$version" ]]; then
+                printf '    %s\n' "${version//$'\n'/$'\n    '}"
+            fi
+        elif [[ "$version" =~ ^v([0-9]+)\. ]] && (( BASH_REMATCH[1] < 20 )); then
+            printf '  %b~%b  Node.js %s (%s; Dotfiles requires Node.js 20 or newer)\n' "$YELLOW" "$RESET" "$version" "$executable"
+        else
+            printf '  %b✓%b  Node.js %s (%s)\n' "$GREEN" "$RESET" "$version" "$executable"
         fi
     }
 
@@ -25,14 +42,37 @@ run_doctor() {
     }
 
     check_symlink() {
-        local label="$1"; local path="$2"; local target="$3"
-        if [[ -L "$path" && "$(readlink "$path")" == "$target" ]]; then
-            echo -e "  ${GREEN}✓${RESET}  $label → $target"
+        local label="$1" path="$2" relative_target="$3" current
+        local target="${DOTFILE_PATH}/${relative_target}"
+        if [[ -L "$path" && ! -e "$path" ]]; then
+            current=$(readlink "$path")
+            printf '  %b✗%b  %s (broken symlink) → %s\n' "$RED" "$RESET" "$label" "$current"
+            if [[ "$current" != */"$relative_target" && "$current" != "$relative_target" ]]; then
+                if [[ "$repair" == true ]]; then
+                    printf '    Left unchanged: target does not match a Dotfiles config path.\n'
+                fi
+                return 0
+            fi
+        elif [[ -L "$path" && "$(readlink "$path")" == "$target" ]]; then
+            printf '  %b✓%b  %s → %s\n' "$GREEN" "$RESET" "$label" "$target"
+            return 0
         elif [[ -e "$path" ]]; then
-            echo -e "  ${YELLOW}~${RESET}  $label exists but not symlinked to $target"
+            printf '  %b~%b  %s exists but is not symlinked to %s\n' "$YELLOW" "$RESET" "$label" "$target"
+            return 0
         else
-            echo -e "  ${RED}✗${RESET}  $label ${DIM}(missing)${RESET}"
+            printf '  %b✗%b  %s (missing)\n' "$RED" "$RESET" "$label"
         fi
+
+        [[ "$repair" == true ]] || return 0
+        if [[ ! -f "$target" ]]; then
+            printf '    Cannot repair %s: target file not found: %s\n' "$label" "$target" >&2
+            return 1
+        fi
+        if ! ln -sfn "$target" "$path"; then
+            printf '    Cannot repair %s\n' "$label" >&2
+            return 1
+        fi
+        printf '  %b✓%b  %s (repaired) → %s\n' "$GREEN" "$RESET" "$label" "$target"
     }
 
     echo -e "  ${BOLD}Core tools${RESET}"
@@ -40,17 +80,17 @@ run_doctor() {
     check_tool    "Git"               "git"
     check_tool    "Zsh"               "zsh"
     check_tool    "ASDF"              "asdf"
-    check_tool    "Node.js"           "node"
+    check_symlink "~/.tool-versions"  "${HOME}/.tool-versions" "config/asdf/tool-versions" || repair_status=1
+    check_node
     check_tool    "pnpm"              "pnpm"
     check_tool    "Python"            "python3"
-    check_symlink "~/.tool-versions"  "${HOME}/.tool-versions" "${DOTFILE_PATH}/config/asdf/tool-versions"
 
     echo ""
     echo -e "  ${BOLD}Shell config${RESET}"
     check_dir     "Oh My Zsh"                  "${HOME}/.oh-my-zsh"
     check_dir     "config/zsh/zsh_preload.zsh"  "${DOTFILE_PATH}/config/zsh/zsh_preload.zsh"
     check_dir     "config/zsh/zsh_postload.zsh" "${DOTFILE_PATH}/config/zsh/zsh_postload.zsh"
-    check_symlink "~/.p10k.zsh"                 "${HOME}/.p10k.zsh" "${DOTFILE_PATH}/config/zsh/p10k.zsh"
+    check_symlink "~/.p10k.zsh"                 "${HOME}/.p10k.zsh" "config/zsh/p10k.zsh" || repair_status=1
     check_dir     "~/.zshrc"                    "${HOME}/.zshrc"
 
     if [[ -f "${HOME}/.zshrc" ]] && grep -q 'DOTFILE_PATH' "${HOME}/.zshrc"; then
@@ -80,10 +120,13 @@ run_doctor() {
 
     echo ""
     echo -e "  ${BOLD}Logs${RESET}"
-    local log_count
-    log_count=$(find "$LOG_DIR" -maxdepth 1 -name "*.log" 2>/dev/null | wc -l | tr -d ' ')
+    local log_count=0
+    if [[ -d "$LOG_DIR" ]]; then
+        log_count=$(find "$LOG_DIR" -maxdepth 1 -name "*.log" 2>/dev/null | wc -l | tr -d ' ')
+    fi
     echo -e "  ${DIM}${log_count} install log(s) in ${LOG_DIR}${RESET}"
 
     echo ""
     echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}\n"
+    return "$repair_status"
 }

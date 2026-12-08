@@ -38,10 +38,11 @@ The bootstrap installs core prerequisites only. The first time you run `dotfiles
 git clone https://github.com/noofreuuuh/Dotfiles.git ~/Dotfiles
 cd ~/Dotfiles
 bash main.sh core             # Base setup: Brew, Git, Zsh, ASDF
-bash main.sh                 # Opens the separate program manager
+bash main.sh                  # Show CLI help
+bash main.sh --tui             # Open the interactive program manager
 ```
 
-`bash main.sh` delegates to Ink and installs its dependencies automatically when needed, regardless of the current directory. Before Node.js 20+ is available, `bash main.sh core` uses the shell menu for core prerequisites only; it never installs application bundles.
+The launcher installs its npm dependencies automatically when needed, regardless of the current directory. `bash main.sh core` works without Node.js and installs only core prerequisites, never application bundles.
 
 The CLI requires Node.js 20 or newer. ASDF provides the configured Node.js version after core setup.
 
@@ -63,6 +64,7 @@ bash main.sh remove steam --dry-run
 bash main.sh remove steam --yes
 bash main.sh profiles
 bash main.sh doctor
+bash main.sh doctor --repair
 bash main.sh update --dry-run
 ```
 
@@ -78,6 +80,8 @@ If `brew list` fails (for example, because an installed package belongs to an un
 Colima is managed as one bundle: `install colima` and `reinstall colima` also ensure QEMU, Docker CLI, and Buildx, and add Homebrew's `lib/docker/cli-plugins` directory to `~/.docker/config.json` under `cliPluginsExtraDirs`. Removing Colima removes those formulae and only that managed directory entry; other Docker config settings are preserved.
 
 `bash main.sh doctor`, `bash main.sh update`, and the core setup command remain separate from application management.
+
+`dotfiles --doctor` reports broken symlinks and runs `node --version`, showing the error if Node cannot start. `dotfiles --doctor --repair` restores missing `~/.tool-versions` and `~/.p10k.zsh` links and repairs broken links whose old targets match the corresponding Dotfiles config paths. It leaves existing files, valid links, and unrelated broken links untouched. Run repairs from your permanent checkout: the new links point to the checkout running the command.
 
 The `git-checkout <branch>` Zsh helper checks `origin`: it tracks an existing remote branch, or creates the local branch and pushes it with upstream tracking. If the branch already exists locally but not on `origin`, it switches to that branch and pushes it.
 
@@ -129,7 +133,7 @@ The widget shows the configured `DEFAULT`, `FAST`, and `GOOD` model roles even w
 
 On OMP 19.2.0, the widget uses the `@oh-my-pi/pi-tui/text/width` API for ANSI-aware truncation and column widths; the old width helpers are no longer exported from the `@oh-my-pi/pi-tui` root.
 
-The `dotfiles` Zsh alias in `config/zsh/zsh_aliases.zsh` dispatches through `main.sh`, giving one entry point for the interactive program manager and the CLI commands (`dotfiles list`, `dotfiles install`, `dotfiles doctor`, `dotfiles core`, and others). On first use, app-management commands install the repository's Node.js dependencies automatically; `dotfiles core` remains available without them.
+The Zsh alias `dotfiles` dispatches through `main.sh`: run `dotfiles` for help, `dotfiles --tui` for the interactive program manager, or `dotfiles list`, `dotfiles install`, and other commands directly.
 
 ## Repository structure
 

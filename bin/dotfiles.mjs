@@ -65,12 +65,13 @@ function printDrift({ missing, unmanaged, appdirOutdated }, json) {
 }
 
 function printHelp() {
-  console.log(`Dotfiles program manager\n\nUsage:\n  dotfiles [interactive]\n  dotfiles list [--category NAME] [--json]\n  dotfiles drift [--json]\n  dotfiles install <id... | --profile NAME | --category NAME> [--dry-run]\n  dotfiles reinstall <installed-id...> [--dry-run]\n  dotfiles remove <id...> [--dry-run] [--yes]\n  dotfiles profiles\n  dotfiles update [--dry-run]\n  dotfiles doctor\n  dotfiles core\n\nProfiles: ${Object.keys(manifest.profiles).join(', ')}\nInstall/reinstall/remove IDs are shown by 'dotfiles list'.`);
+  console.log(`Dotfiles program manager\n\nUsage:\n  dotfiles [help | --help | -h]  Show this help\n  dotfiles --tui                Open the interactive program manager\n  dotfiles list [--category NAME] [--json]\n  dotfiles drift [--json]\n  dotfiles install <id... | --profile NAME | --category NAME> [--dry-run]\n  dotfiles reinstall <installed-id...> [--dry-run]\n  dotfiles remove <id...> [--dry-run] [--yes]\n  dotfiles profiles\n  dotfiles update [--dry-run]\n  dotfiles doctor [--repair]\n  dotfiles core\n\nCommands also accept a leading -- (for example, dotfiles --list).\nProfiles: ${Object.keys(manifest.profiles).join(', ')}\nInstall/reinstall/remove IDs are shown by 'dotfiles list'.`);
 }
 
 async function main(args) {
-  const [commandName = 'interactive', ...argsRest] = args;
-  if (['help', '--help', '-h'].includes(commandName)) { printHelp(); return 0; }
+  const [firstArg = 'help', ...argsRest] = args;
+  const commandName = firstArg === '--dirft' ? 'drift' : firstArg.replace(/^--(?=[a-z])/, '');
+  if (commandName === 'help' || commandName === '-h') { printHelp(); return 0; }
   if (commandName === 'list') return listPrograms(parseListOptions(argsRest));
   if (commandName === 'drift') {
     const unknownOptions = argsRest.filter((arg) => arg !== '--json');
@@ -111,13 +112,13 @@ async function main(args) {
     const result = command('bash', [path.join(root, 'main.sh'), ...argsForMain]);
     return result.status ?? 1;
   }
-  if (commandName === 'interactive') {
+  if (commandName === 'tui' || commandName === 'interactive') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Interactive mode requires a terminal; use dotfiles list/install instead.');
     const app = render(React.createElement(Dashboard, { onExit: () => app.unmount() }));
     await app.waitUntilExit();
     return 0;
   }
-  throw new Error(`Unknown command '${commandName}'. Run 'dotfiles help'.`);
+  throw new Error(`Unknown command '${firstArg}'. Run 'dotfiles help'.`);
 }
 
 try {
