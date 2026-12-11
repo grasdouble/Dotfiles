@@ -36,9 +36,10 @@ alias gitkraken='/Applications/Developments/GitKraken.app/Contents/MacOS/GitKrak
 
 # Dotfiles CLI and program manager dashboard
 alias dotfiles='bash "$DOTFILE_PATH/main.sh"'
+alias kitia='pnpm dlx @grasdouble/kitia'
 
 # list of all aliases
-alias lll='echo "brewcask, setCalibreTmp, gitkraken (open GitKraken with an optional path), ttop, fshow, fhide, cleanupDS, kdock, addDockSeparator, zipFolders, gpb/git-clean-branches (clean git branches), git-checkout (switch to or create/push a branch on origin), gbvv (list branches with tracking info), dockerStart (start colima + Portainer), dockerStop (stop Colima), dockerUpdate (backup + update Portainer), dockerUi (open Portainer) — see zsh_forgejo.zsh for forgejoStart/Stop/Update/Ui/Sync/BackfillCommits"'
+alias lll='echo "brewcask, setCalibreTmp, gitkraken (open GitKraken with an optional path), kitia (run Kitia), ttop, fshow, fhide, cleanupDS, kdock, addDockSeparator, zipFolders, gpb/git-clean-branches (clean git branches), git-checkout (switch to or create/push a branch on origin), gbvv (list branches with tracking info), dockerStart (start colima + Portainer), dockerStop (stop Colima), dockerUpdate (backup + update Portainer), dockerUi (open Portainer) — see zsh_forgejo.zsh for forgejoStart/Stop/Update/Ui/Sync/BackfillCommits"'
 
 alias gpb='git-clean-branches'
 alias gbvv='git branch -vv'

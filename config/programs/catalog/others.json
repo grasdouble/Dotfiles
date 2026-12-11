@@ -38,6 +38,13 @@
       "appdir": "/Applications/Others"
     },
     {
+      "id": "blender",
+      "active": true,
+      "name": "Blender",
+      "package": "blender",
+      "appdir": "/Applications/Others"
+    },
+    {
       "id": "vivaldi",
       "active": true,
       "name": "Vivaldi",

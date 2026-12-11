@@ -1,7 +1,7 @@
 modelRoles:
-  default: github-copilot/gpt-6.1-terra:medium
-  fast_worker: github-copilot/gpt-6-luna-1m:low
-  good_worker: github-copilot/gpt-6-luna-1m:high
+  fast_worker: openai-codex/gpt-6-luna:low
+  good_worker: openai-codex/gpt-6-luna:high
+  default: openai-codex/gpt-6.2-sol:medium
 modelPresets:
   normal:
     modelRoles:
