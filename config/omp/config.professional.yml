@@ -35,22 +35,6 @@ modelPresets:
     defaultThinkingLevel: high
 
   # ──────────────────────────────────────────────────
-  # FRONTEND — Interfaces et corrections visuelles
-  # Exemple : "Analyse les captures Playwright,
-  # corrige les écarts visuels et ajuste les composants."
-  #
-  # Terra coordonne l'analyse visuelle et les corrections.
-  # Luna réalise toutes les modifications pour limiter
-  # la consommation. Adapté aux tâches UI bien définies.
-  # ──────────────────────────────────────────────────
-  vibe-2-frontend:
-    modelRoles:
-      default: github-copilot/gpt-6.1-terra:medium
-      fast_worker: github-copilot/gpt-6-luna-1m:low
-      good_worker: github-copilot/gpt-6-luna-1m:high
-    defaultThinkingLevel: medium
-
-  # ──────────────────────────────────────────────────
   # DEVELOPMENT — Développement cadré et économique
   # Exemple : "Implémente cette fonctionnalité selon
   # le plan existant, ajoute les tests et valide le résultat."
@@ -59,26 +43,11 @@ modelPresets:
   # Luna réalise les tâches simples et complexes.
   # Adapté aux développements dont le périmètre est clair.
   # ──────────────────────────────────────────────────
-  vibe-3-development:
+  vibe-2-development:
     modelRoles:
       default: github-copilot/gpt-6.2-sol:medium
       fast_worker: github-copilot/gpt-6-luna-1m:low
       good_worker: github-copilot/gpt-6-luna-1m:high
-    defaultThinkingLevel: medium
-
-  # ──────────────────────────────────────────────────
-  # FEATURE — Développement de nouvelles fonctionnalités
-  # Exemple : "Crée un dashboard React avec filtres,
-  # graphiques et synchronisation des données."
-  #
-  # Terra coordonne, Luna effectue les tâches simples
-  # et Sol prend en charge les implémentations complexes.
-  # ──────────────────────────────────────────────────
-  vibe-4-feature:
-    modelRoles:
-      default: github-copilot/gpt-6.1-terra:medium
-      fast_worker: github-copilot/gpt-6-luna-1m:medium
-      good_worker: github-copilot/gpt-6.2-sol:high
     defaultThinkingLevel: medium
 
   # ──────────────────────────────────────────────────
@@ -89,7 +58,7 @@ modelPresets:
   # Sol coordonne et implémente les changements complexes,
   # Luna prend en charge les tâches mécaniques.
   # ──────────────────────────────────────────────────
-  vibe-5-engineering:
+  vibe-3-engineering:
     modelRoles:
       default: github-copilot/gpt-6.2-sol:high
       fast_worker: github-copilot/gpt-6-luna-1m:medium
@@ -105,7 +74,7 @@ modelPresets:
   # Sol réalise les implémentations complexes et Luna
   # effectue les modifications simples.
   # ──────────────────────────────────────────────────
-  vibe-6-architecture:
+  vibe-4-architecture:
     modelRoles:
       default: github-copilot/gpt-6.2-astra:medium
       fast_worker: github-copilot/gpt-6-luna-1m:medium
