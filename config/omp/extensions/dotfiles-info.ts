@@ -205,15 +205,22 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
   }
 
 
-  async function showWidget(ctx: ExtensionContext) {
-    visible = true;
-    resetQuotaRefreshTimer(ctx);
+  function registerWidget(ctx: ExtensionContext) {
     mountWidget(
       ctx,
       () => widgetData,
       (requestRender) => { requestWidgetRender = requestRender; },
     );
-    await presets.refresh(ctx);
+  }
+
+  async function showWidget(ctx: ExtensionContext) {
+    const wasVisible = visible;
+    visible = true;
+    registerWidget(ctx);
+    if (!wasVisible) {
+      resetQuotaRefreshTimer(ctx);
+      await presets.refresh(ctx);
+    }
     await refreshWidget(ctx, true);
   }
 
@@ -247,7 +254,13 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
     void refreshWidget(ctx, mayChangeFiles);
   });
 
-  pi.on("session_switch", (_event, ctx) => {
+  pi.on("session_switch", (event, ctx) => {
+    if (!visible) return;
+    // OMP clears the outgoing widgets on new and resume, but keeps them on fork.
+    if (event.reason === "new" || event.reason === "resume") {
+      registerWidget(ctx);
+      resetQuotaRefreshTimer(ctx);
+    }
     void refreshWidget(ctx, true);
   });
 
@@ -299,8 +312,7 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
       const action = args.trim().toLowerCase();
       switch (action) {
         case "show":
-          if (visible) await refreshWidget(ctx, true);
-          else await showWidget(ctx);
+          await showWidget(ctx);
           return;
         case "hide":
           hideWidget(ctx);
