@@ -1,102 +1,79 @@
-extensions:
-  - ~/Developments/smouillour/Daily-log/extensions/daily-log.ts
 modelRoles:
-  default: github-copilot/gpt-6.2-sol:medium
-  fast_worker: github-copilot/gpt-6-luna-1m:low
-  good_worker: github-copilot/gpt-6-luna-1m:high
-
+  default: github-copilot/claude-sonnet-5.6:high
+  fast_worker: github-copilot/claude-haiku-5.5:low
+  good_worker: github-copilot/claude-sonnet-5.6:xhigh
+  advisor: github-copilot/claude-sonnet-5.6:high
 modelPresets:
-  # ──────────────────────────────────────────────────
-  # NORMAL — Développement interactif sans Vibe
-  # Utilisation : conversations, questions, modifications
-  # ponctuelles et développement sans orchestration.
-  # ──────────────────────────────────────────────────
-  normal:
+  # Use for simple coding tasks with lower effort; OpenAI Plus quota savings are not published per model.
+  openai-economic:
     modelRoles:
-      default: github-copilot/gpt-6-luna-1m:medium
-      fast_worker: github-copilot/gpt-6-luna-1m:low
-      good_worker: github-copilot/gpt-6-luna-1m:high
-      Jarvis: github-copilot/gpt-6-luna-1m:medium
+      default: openai-codex/gpt-6.1-terra:medium
+      fast_worker: openai-codex/gpt-6-luna:low
+      good_worker: openai-codex/gpt-6.1-terra:high
+      advisor: openai-codex/gpt-6.1-terra:medium
     defaultThinkingLevel: medium
 
-  # ──────────────────────────────────────────────────
-  # MAINTENANCE — Bugs, tests et nettoyage du code
-  # Exemple : "Corrige ce bug de validation, ajoute
-  # des tests et supprime le code inutilisé."
-  #
-  # Luna assure la coordination et les modifications
-  # pour limiter la consommation.
-  # ──────────────────────────────────────────────────
-  vibe-1-maintenance:
+  # Use for routine OpenAI coding; medium default effort balances capability and plan usage.
+  openai-daily:
     modelRoles:
-      default: github-copilot/gpt-6-luna-1m:high
-      fast_worker: github-copilot/gpt-6-luna-1m:low
-      good_worker: github-copilot/gpt-6-luna-1m:high
+      default: openai-codex/gpt-6.2-sol:medium
+      fast_worker: openai-codex/gpt-6-luna:low
+      good_worker: openai-codex/gpt-6.2-sol:high
+      advisor: openai-codex/gpt-6.2-astra:medium
+    defaultThinkingLevel: medium
+
+  # Use for difficult OpenAI tasks when quality matters more than the limited allowance.
+  openai-highcost:
+    modelRoles:
+      default: openai-codex/gpt-6.3-astra:high
+      fast_worker: openai-codex/gpt-6-luna:low
+      good_worker: openai-codex/gpt-6.3-astra:max
+      advisor: openai-codex/gpt-6.2-astra:medium
     defaultThinkingLevel: high
 
-  # ──────────────────────────────────────────────────
-  # DEVELOPMENT — Développement cadré et économique
-  # Exemple : "Implémente cette fonctionnalité selon
-  # le plan existant, ajoute les tests et valide le résultat."
-  #
-  # Sol analyse, planifie et contrôle les implémentations.
-  # Luna réalise les tâches simples et complexes.
-  # Adapté aux développements dont le périmètre est clair.
-  # ──────────────────────────────────────────────────
-  vibe-2-development:
+  # Use when conserving Copilot credits; trades some coding and agent quality for lower token rates.
+  copilot-economic:
     modelRoles:
-      default: github-copilot/gpt-6.2-sol:medium
-      fast_worker: github-copilot/gpt-6-luna-1m:low
-      good_worker: github-copilot/gpt-6-luna-1m:high
+      default: github-copilot/gpt-6.1-terra:medium
+      fast_worker: github-copilot/gpt-6-luna:low
+      good_worker: github-copilot/gpt-6.1-terra:high
+      advisor: github-copilot/claude-haiku-5.5:high
     defaultThinkingLevel: medium
 
-  # ──────────────────────────────────────────────────
-  # ENGINEERING — Refactoring et développement complexe
-  # Exemple : "Refactorise notre système de state
-  # management sans modifier le comportement existant."
-  #
-  # Sol coordonne et implémente les changements complexes,
-  # Luna prend en charge les tâches mécaniques.
-  # ──────────────────────────────────────────────────
-  vibe-3-engineering:
+  # Use for routine Copilot coding; Sonnet provides stronger coding and agent results than the economic tier.
+  copilot-daily:
     modelRoles:
-      default: github-copilot/gpt-6.2-sol:high
-      fast_worker: github-copilot/gpt-6-luna-1m:medium
-      good_worker: github-copilot/gpt-6.2-sol:high
+      default: github-copilot/claude-sonnet-5.6:high
+      fast_worker: github-copilot/claude-haiku-5.5:low
+      good_worker: github-copilot/claude-sonnet-5.6:xhigh
+      advisor: github-copilot/claude-sonnet-5.6:high
     defaultThinkingLevel: high
 
-  # ──────────────────────────────────────────────────
-  # ARCHITECTURE — Conception et décisions critiques
-  # Exemple : "Conçois une architecture modulaire pour
-  # faire évoluer notre application vers plusieurs services."
-  #
-  # Astra analyse les options, les compromis et les risques.
-  # Sol réalise les implémentations complexes et Luna
-  # effectue les modifications simples.
-  # ──────────────────────────────────────────────────
-  vibe-4-architecture:
+  # Use for the hardest Copilot tasks when quality is worth substantially higher credit consumption.
+  copilot-highcost:
     modelRoles:
-      default: github-copilot/gpt-6.2-astra:medium
-      fast_worker: github-copilot/gpt-6-luna-1m:medium
-      good_worker: github-copilot/gpt-6.2-sol:high
-    defaultThinkingLevel: medium
+      default: github-copilot/claude-opus-5.6:xhigh
+      fast_worker: github-copilot/claude-haiku-5.5:low
+      good_worker: github-copilot/claude-opus-5.6:xhigh
+      advisor: github-copilot/claude-opus-5.6:medium
+    defaultThinkingLevel: xhigh
 task:
   agentModelOverrides:
     sonic: "@fast_worker"
     task: "@good_worker"
 retry:
   enabled: true
-  modelFallback: true
-  fallbackOn: usage-limit
-  rateLimitWalksChain: true
-  fallbackRevertPolicy: cooldown-expiry
-  fallbackChains:
-    default:
-      - github-copilot/gpt-6-luna-1m:medium
-    fast_worker:
-      - github-copilot/gpt-6-luna-1m:low
-    good_worker:
-      - github-copilot/gpt-6-luna-1m:high
+  modelFallback: false
+#  fallbackOn: usage-limit
+#  rateLimitWalksChain: true
+#  fallbackRevertPolicy: cooldown-expiry
+#  fallbackChains:
+#    openai-codex/gpt-6-luna:
+#      - github-copilot/gpt-6-luna-1m
+#    openai-codex/gpt-6.2-sol:
+#      - github-copilot/gpt-6.2-sol
+#    openai-codex/gpt-6.2-astra:
+#      - github-copilot/gpt-6.2-astra
 symbolPreset: nerd
 composer:
   shape: box
@@ -135,11 +112,14 @@ hideThinkingBlock: true
 display:
   subagentLivePreview: true
   pinnedAgents: collapsed
-  showTokenUsage: false
-  showTurnTime: false
   smoothStreaming: true
   collapseCompacted: false
   toolActivity: hidden
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
 browser:
   relay: true
 colorBlindMode: false
@@ -149,4 +129,5 @@ images:
 update:
   auto: true
 collab:
-  autoStart: "off"
+  autoStart: false
+modelPreset: copilot-daily
