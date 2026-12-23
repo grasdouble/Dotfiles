@@ -1,36 +1,11 @@
+extensions:
+  - ~/Developments/smouillour/Daily-log/extensions/daily-log.ts
 modelRoles:
   default: github-copilot/claude-sonnet-5.6:high
   fast_worker: github-copilot/claude-haiku-5.5:low
   good_worker: github-copilot/claude-sonnet-5.6:xhigh
   advisor: github-copilot/claude-sonnet-5.6:high
 modelPresets:
-  # Use for simple coding tasks with lower effort; OpenAI Plus quota savings are not published per model.
-  openai-economic:
-    modelRoles:
-      default: openai-codex/gpt-6.1-terra:medium
-      fast_worker: openai-codex/gpt-6-luna:low
-      good_worker: openai-codex/gpt-6.1-terra:high
-      advisor: openai-codex/gpt-6.1-terra:medium
-    defaultThinkingLevel: medium
-
-  # Use for routine OpenAI coding; medium default effort balances capability and plan usage.
-  openai-daily:
-    modelRoles:
-      default: openai-codex/gpt-6.2-sol:medium
-      fast_worker: openai-codex/gpt-6-luna:low
-      good_worker: openai-codex/gpt-6.2-sol:high
-      advisor: openai-codex/gpt-6.2-astra:medium
-    defaultThinkingLevel: medium
-
-  # Use for difficult OpenAI tasks when quality matters more than the limited allowance.
-  openai-highcost:
-    modelRoles:
-      default: openai-codex/gpt-6.3-astra:high
-      fast_worker: openai-codex/gpt-6-luna:low
-      good_worker: openai-codex/gpt-6.3-astra:max
-      advisor: openai-codex/gpt-6.2-astra:medium
-    defaultThinkingLevel: high
-
   # Use when conserving Copilot credits; trades some coding and agent quality for lower token rates.
   copilot-economic:
     modelRoles:
