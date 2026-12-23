@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import { lookup } from "@oh-my-pi/pi-coding-agent/config/registry";
 import { formatProviderQuota } from "../../../lib/programs/omp/provider-quota.mjs";
 import { createPresetTracker } from "./dotfiles-info-presets.ts";
 import { mountWidget, type WidgetData } from "./dotfiles-info-widget.ts";
@@ -81,8 +82,16 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
     }
   }
   const presets = createPresetTracker(pi, run);
+  const advisorEnabled = lookup("advisor.enabled");
 
+  function syncAdvisorPreset() {
+    advisorEnabled?.override(pi.pi.settings, presets.label === "vibe-1-maintenance");
+  }
 
+  async function refreshAdvisorPreset(ctx: ExtensionContext) {
+    await presets.refresh(ctx);
+    syncAdvisorPreset();
+  }
 
   async function refreshWidget(ctx: ExtensionContext, refreshGit = false) {
     if (!ctx.hasUI || !visible) return;
@@ -219,7 +228,7 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
     registerWidget(ctx);
     if (!wasVisible) {
       resetQuotaRefreshTimer(ctx);
-      await presets.refresh(ctx);
+      await refreshAdvisorPreset(ctx);
     }
     await refreshWidget(ctx, true);
   }
@@ -255,6 +264,7 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
   });
 
   pi.on("session_switch", (event, ctx) => {
+    void refreshAdvisorPreset(ctx);
     if (!visible) return;
     // OMP clears the outgoing widgets on new and resume, but keeps them on fork.
     if (event.reason === "new" || event.reason === "resume") {
@@ -291,12 +301,18 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
     const modelPicker = /^\/model$/i.test(input);
     if (presetSwitch) {
       presets.select(presetSwitch[1]);
-    } else if (presetPicker || modelPicker) {
+    } else if (presetPicker) {
+      presets.watchCurrentSelection(ctx, () => visible, () => {
+        void refreshAdvisorPreset(ctx);
+        void refreshWidget(ctx);
+      });
+    } else if (modelPicker) {
       presets.watchCurrentSelection(ctx, () => visible, () => void refreshWidget(ctx));
     }
     if (/^\/(?:switch|model|models|effort)\s+\S+/i.test(input) || presetSwitch) {
       ctx.setTimeout(() => {
         if (modelCommand) presets.syncFromRuntime(ctx);
+        if (presetSwitch) void refreshAdvisorPreset(ctx);
         void refreshWidget(ctx, true);
       }, 50);
     }

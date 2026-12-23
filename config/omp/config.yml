@@ -2,6 +2,7 @@ modelRoles:
   fast_worker: openai-codex/gpt-6-luna:low
   good_worker: openai-codex/gpt-6-luna:high
   default: openai-codex/gpt-6.2-sol:medium
+  advisor: openai-codex/gpt-6.2-sol:high
 modelPresets:
   # ──────────────────────────────────────────────────
   # NORMAL — Développement interactif sans Vibe
@@ -33,6 +34,7 @@ modelPresets:
       default: openai-codex/gpt-6-luna:high
       fast_worker: openai-codex/gpt-6-luna:low
       good_worker: openai-codex/gpt-6-luna:high
+      advisor: openai-codex/gpt-6.2-sol:high
     defaultThinkingLevel: high
   vibe-1-maintenance-copilot:
     modelRoles:
@@ -160,11 +162,14 @@ hideThinkingBlock: true
 display:
   subagentLivePreview: true
   pinnedAgents: collapsed
-  showTokenUsage: false
-  showTurnTime: false
   smoothStreaming: true
   collapseCompacted: false
   toolActivity: hidden
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
 browser:
   relay: true
 colorBlindMode: false
@@ -175,3 +180,4 @@ update:
   auto: true
 collab:
   autoStart: false
+modelPreset: vibe-2-development-copilot
