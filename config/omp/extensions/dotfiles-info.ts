@@ -1,13 +1,15 @@
-import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import type { AgentDefinition, ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import { lookup } from "@oh-my-pi/pi-coding-agent/config/registry";
 import { formatProviderQuota } from "../../../lib/programs/omp/provider-quota.mjs";
-import { createPresetTracker } from "./dotfiles-info-presets.ts";
-import { mountWidget, type WidgetData } from "./dotfiles-info-widget.ts";
+import { subagentAdvisors } from "./dotfiles-info-subagents.ts";
+import { mountWidget, type WidgetColor, type WidgetData } from "./dotfiles-info-widget.ts";
 
 
 
 export default function dotfilesInfo(pi: ExtensionAPI) {
   let visible = false;
-  let versionLabel: string | undefined;
+  let unwatchPreset: (() => void) | undefined;
+  let agents: AgentDefinition[] | undefined;
   let widgetData: WidgetData | undefined;
   let requestWidgetRender: (() => void) | undefined;
   let refreshInFlight = false;
@@ -80,7 +82,6 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
       return undefined;
     }
   }
-  const presets = createPresetTracker(pi, run);
 
   async function refreshWidget(ctx: ExtensionContext, refreshGit = false) {
     if (!ctx.hasUI || !visible) return;
@@ -113,13 +114,13 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
         quotaProvider === activeProvider ? quotaReports : [],
         activeProvider,
       );
-      const quotaLines = quota.length
+      const quotaLines: WidgetData["quotaLines"] = quota.length
         ? quota.map((entry) => [
-            { text: `QUOTA ${activeProvider} · `, color: "accent" },
-            ...entry.segments.map((segment) => ({ text: `${segment.text} · `, color: segment.status })),
+            { text: `quota ${activeProvider}`, color: "muted" },
+            ...entry.segments.map((segment) => ({ text: segment.text, color: segment.status })),
           ])
         : [[{
-            text: `QUOTA ${activeProvider || "provider"} · ${quotaLoading ? "checking" : quotaFetchFailed ? "unavailable" : "not reported"}`,
+            text: `quota ${activeProvider || "provider"} · ${quotaLoading ? "checking" : quotaFetchFailed ? "unavailable" : "not reported"}`,
             color: quotaFetchFailed ? "warning" : "muted",
           }]];
 
@@ -128,18 +129,8 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
         home && (ctx.cwd === home || ctx.cwd.startsWith(`${home}/`))
           ? `~${ctx.cwd.slice(home.length)}`
           : ctx.cwd;
-      const roleModels = presets.modelRoles;
-      const settings = pi.pi.settings;
-      const vibeModels = {
-        default: roleModels?.default ?? settings.getModelRole("default"),
-        fast: roleModels?.fast_worker ?? settings.getModelRole("fast_worker"),
-        good: roleModels?.good_worker ?? settings.getModelRole("good_worker"),
-      };
       widgetData = {
-        version: versionLabel || "unknown version",
-        session: pi.getSessionName() || "Unnamed",
-        preset: presets.label,
-        vibeModels,
+        session: pi.getSessionName() || undefined,
         project,
         git: widgetData?.git ?? "Checking Git…",
         gitColor: widgetData?.gitColor ?? "muted",
@@ -148,18 +139,18 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
         filled,
         contextColor,
         quotaLines,
+        subagentAdvisors: agents && subagentAdvisors(pi.pi, ctx, agents),
       };
       requestWidgetRender?.();
 
       if (refreshGit) {
-        const [version, gitStatus] = await Promise.all([
-          versionLabel
-            ? Promise.resolve(undefined)
-            : run("omp", ["--version"], ctx.cwd),
+        const [gitStatus, discovered] = await Promise.all([
           run("git", ["status", "--porcelain=v1", "--branch"], ctx.cwd),
+          // Agent files can change on disk; keep the last list if discovery fails.
+          pi.pi.discoverAgents(ctx.cwd).catch(() => undefined),
         ]);
         if (!visible) return;
-        if (version) versionLabel = version.replace(/^omp[\/\s]*v?/i, "");
+        agents = discovered?.agents ?? agents;
 
         let git = "Not a Git repository";
         let gitColor: WidgetColor = "error";
@@ -175,16 +166,18 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
                   .replace(/ \[.*$/, "") || "Detached HEAD";
           const changed = gitLines.filter((line) => !line.startsWith("??")).length;
           const untracked = gitLines.length - changed;
-          git = `${branch} · ${changed} changed · ${untracked} untracked`;
+          git = [branch, changed && `${changed} changed`, untracked && `${untracked} untracked`]
+            .filter(Boolean)
+            .join(" · ");
           gitColor = changed + untracked > 0 ? "warning" : "success";
         }
 
         if (widgetData) {
           widgetData = {
             ...widgetData,
-            version: versionLabel || "unknown version",
             git,
             gitColor,
+            subagentAdvisors: agents && subagentAdvisors(pi.pi, ctx, agents),
           };
           requestWidgetRender?.();
         }
@@ -206,9 +199,27 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
   function registerWidget(ctx: ExtensionContext) {
     mountWidget(
       ctx,
+      pi.pi,
       () => widgetData,
       (requestRender) => { requestWidgetRender = requestRender; },
     );
+  }
+
+  // Picking in the `/modelpreset`, `/model` or `/settings` selectors emits no
+  // extension event; it is only observable as a change of the effective settings.
+  function watchPreset(ctx: ExtensionContext) {
+    const refresh = () => {
+      // Deferred so the session has switched to the new model too.
+      ctx.setTimeout(() => void refreshWidget(ctx), 50);
+    };
+    const unsubscribers = [
+      "modelRoles",
+      "defaultThinkingLevel",
+      "advisor.enabled",
+      "task.agentAdvisor",
+      "task.disabledAgents",
+    ].map((id) => lookup(id)?.listen(pi.pi.settings, refresh));
+    unwatchPreset = () => unsubscribers.forEach((unsubscribe) => unsubscribe?.());
   }
 
   async function showWidget(ctx: ExtensionContext) {
@@ -217,13 +228,15 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
     registerWidget(ctx);
     if (!wasVisible) {
       resetQuotaRefreshTimer(ctx);
-      await presets.refresh(ctx);
+      watchPreset(ctx);
     }
     await refreshWidget(ctx, true);
   }
 
   function hideWidget(ctx: ExtensionContext) {
     visible = false;
+    unwatchPreset?.();
+    unwatchPreset = undefined;
     quotaRefreshGeneration += 1;
     refreshPending = false;
     refreshGitPending = false;
@@ -253,7 +266,6 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
   });
 
   pi.on("session_switch", (event, ctx) => {
-    void presets.refresh(ctx);
     if (!visible) return;
     // OMP clears the outgoing widgets on new and resume, but keeps them on fork.
     if (event.reason === "new" || event.reason === "resume") {
@@ -279,27 +291,12 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
     void refreshWidget(ctx);
   });
 
-  // OMP exposes no model/thinking-level event; direct commands are refreshed
-  // after their built-in handlers apply the change. The interactive preset
-  // picker is followed by observing its active model and thinking level.
+  // OMP exposes no model/thinking-level/advisor event; direct commands are
+  // refreshed after their built-in handlers apply the change.
   pi.on("input", (event, ctx) => {
-    const input = event.text.trim();
-    const presetSwitch = input.match(/^\/modelpreset\s+switch\s+(\S+)/i);
-    const presetPicker = /^\/modelpreset$/i.test(input);
-    const modelCommand = /^\/model(?:\s+\S+)?$/i.test(input);
-    const modelPicker = /^\/model$/i.test(input);
-    if (presetSwitch) {
-      presets.select(presetSwitch[1]);
-    } else if (presetPicker) {
-      presets.watchCurrentSelection(ctx, () => visible, () => void refreshWidget(ctx));
-    } else if (modelPicker) {
-      presets.watchCurrentSelection(ctx, () => visible, () => void refreshWidget(ctx));
-    }
-    if (/^\/(?:switch|model|models|effort)\s+\S+/i.test(input) || presetSwitch) {
-      ctx.setTimeout(() => {
-        if (modelCommand) presets.syncFromRuntime(ctx);
-        void refreshWidget(ctx, true);
-      }, 50);
+    // A bare `/advisor` toggles; the other commands need an argument.
+    if (/^\/(?:advisor\b|(?:switch|model|models|modelpreset|effort)\s+\S)/i.test(event.text.trim())) {
+      ctx.setTimeout(() => void refreshWidget(ctx, true), 50);
     }
   });
 
