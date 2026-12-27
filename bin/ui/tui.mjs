@@ -25,7 +25,7 @@ async function showDashboard(state, stdout) {
 /** Ink never runs during a batch: Homebrew gets the plain terminal, and its output stays in the scrollback. */
 export async function runTui() {
   const stdout = preserveScrollback(process.stdout);
-  let state = createState({ showDetails: (process.stdout.columns || 80) >= 78 });
+  let state = createState();
   for (;;) {
     const request = await showDashboard(state, stdout);
     if (!request) return;

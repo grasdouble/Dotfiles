@@ -22,7 +22,14 @@ bash main.sh --tui
 ├── bin/dotfiles.mjs               # CLI entry point and command dispatch
 ├── bin/ui/                        # Ink program manager
 │   ├── tui.mjs                    # Alternates between the dashboard and batches
-│   ├── dashboard.mjs              # Catalog view, loads the inventory
+│   ├── load-tui.mjs               # Imports the TUI, honoring NO_COLOR
+│   ├── dashboard.mjs              # Input, effects, and inventory loading
+│   ├── view.mjs                   # Chooses what is on screen
+│   ├── layout.mjs                 # Pure catalog layout and minimum size
+│   ├── catalog.mjs                # Catalog view
+│   ├── program-list.mjs           # Program table
+│   ├── program-details.mjs        # Details panel and screen
+│   ├── help.mjs                   # Help screen and available actions
 │   ├── screen.mjs                 # Scrollable text screen
 │   ├── confirmation.mjs           # Plan review content
 │   ├── results.mjs                # Batch results content

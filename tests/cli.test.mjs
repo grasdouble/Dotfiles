@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { resolveReinstallSelection } from '../lib/programs/reinstall-selection.mjs';
 import { buildActiveManifest, manifest } from '../lib/programs/manager.mjs';
-import { statusFor } from '../bin/ui/dashboard.mjs';
+import { statusFor } from '../bin/ui/program-status.mjs';
 
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

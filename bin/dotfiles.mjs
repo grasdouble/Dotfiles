@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import path from 'node:path';
-import { runTui } from './ui/tui.mjs';
+import { loadTui } from './ui/load-tui.mjs';
 import {
   categoryProgramIds,
   command,
@@ -112,6 +112,7 @@ async function main(args) {
   }
   if (commandName === 'tui' || commandName === 'interactive') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Interactive mode requires a terminal; use dotfiles list/install instead.');
+    const { runTui } = await loadTui();
     await runTui();
     return 0;
   }

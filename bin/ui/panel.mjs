@@ -1,15 +1,9 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 
-export function Panel({ title, color = 'cyan', width, marginLeft = 0, children }) {
+/** A bordered box of exactly `rows.length + 2` rows. Rows must already fit `width - 4` columns. */
+export function Panel({ rows, color = 'cyan', width, marginLeft = 0 }) {
   return React.createElement(Box, {
-    flexDirection: 'column',
-    borderStyle: 'single',
-    borderColor: color,
-    paddingX: 1,
-    width,
-    marginLeft,
-  },
-  React.createElement(Text, { bold: true, color }, title),
-  children);
+    flexDirection: 'column', flexShrink: 0, borderStyle: 'single', borderColor: color, paddingX: 1, width, marginLeft,
+  }, ...rows.map(({ text, ...style }, index) => React.createElement(Text, { key: index, ...style }, text || ' ')));
 }

@@ -15,7 +15,7 @@ test('full-height frames and resizes never clear the terminal scrollback', async
   let output = '';
   terminal.on('data', (data) => { output += data; });
   const app = render(React.createElement(Dashboard, {
-    initialState: createState({ showDetails: true }), onExit() {}, onExecute() {}, loadInventory: () => new Promise(() => {}),
+    initialState: createState(), onExit() {}, onExecute() {}, loadInventory: () => new Promise(() => {}),
   }), { stdin, stdout: preserveScrollback(terminal), stderr: new PassThrough(), patchConsole: false });
   t.after(() => app.unmount());
   await delay(100);

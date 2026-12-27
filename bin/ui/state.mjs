@@ -1,8 +1,12 @@
 import { categories, manifest } from '../../lib/programs/manager.mjs';
 import { planOperation } from '../../lib/programs/plan.mjs';
 import { resolveReinstallSelection } from '../../lib/programs/reinstall-selection.mjs';
+import { windowStart } from './layout.mjs';
+import { inventoryErrors } from './program-status.mjs';
 import { canRetry } from './results.mjs';
 import { stripControls } from './text.mjs';
+
+export const views = ['catalog', 'installed', 'selected'];
 
 const pendingInventory = {
   programs: manifest.programs.map((program) => ({ ...program, installed: null, version: null, appdirOutdated: false })),
@@ -12,34 +16,42 @@ const pendingInventory = {
 
 /**
  * `loading` is true while the inventory is read; `inventory.installedFormulae` is absent until the first read.
+ * `overlay` is a `{ name, scroll }` screen above the catalog: help, details or error.
  * `pendingReview` is the operation to plan once it is loaded: `{ operation, ids }`, without ids for a new selection.
  */
-export function createState({ showDetails }) {
+export function createState() {
   return {
     inventory: pendingInventory,
     loading: true,
     pendingReview: null,
     confirmation: null,
     report: null,
-    showDetails,
+    overlay: null,
+    showDetails: true,
     categoryIndex: 0,
     cursor: 0,
+    top: 0,
     selected: new Set(),
     query: '',
     filtering: false,
     view: 'catalog',
-    message: 'Ready · select programs to install or remove',
+    message: 'Press Space to select programs, then Enter to install.',
   };
 }
 
-export function visiblePrograms({ inventory, view, categoryIndex, query }) {
+export function visiblePrograms({ inventory, view, categoryIndex, query, selected }) {
   const category = categories[categoryIndex];
   const normalizedQuery = query.toLowerCase();
   return inventory.programs.filter((program) =>
     (view !== 'installed' || program.installed === true) &&
+    (view !== 'selected' || selected.has(program.id)) &&
     (category === 'All' || program.category === category) &&
     `${program.id} ${program.name} ${program.package} ${program.appdirOutdated ? 'appdir changed' : ''}`
       .toLowerCase().includes(normalizedQuery));
+}
+
+export function hiddenSelectionCount(state) {
+  return state.selected.size - visiblePrograms(state).filter(({ id }) => state.selected.has(id)).length;
 }
 
 export function activeProgram(state) {
@@ -47,9 +59,22 @@ export function activeProgram(state) {
   return visible[Math.min(state.cursor, Math.max(0, visible.length - 1))];
 }
 
-function scrollBy(scroll, key, { viewport, maxScroll }) {
-  const step = key.downArrow ? 1 : key.upArrow ? -1 : key.pageDown ? viewport : key.pageUp ? -viewport : 0;
-  return Math.max(0, Math.min(maxScroll, Math.min(scroll, maxScroll) + step));
+/** Moves an index by the pressed navigation key and keeps it between 0 and `last`. */
+function navigate(index, input, key, { page, last }) {
+  const letter = input.toLowerCase();
+  let next = index;
+  if (key.downArrow || letter === 'j') next += 1;
+  else if (key.upArrow || letter === 'k') next -= 1;
+  else if (key.pageDown) next += page;
+  else if (key.pageUp) next -= page;
+  else if (key.home || input === 'g') next = 0;
+  else if (key.end || input === 'G') next = last;
+  return Math.max(0, Math.min(last, next));
+}
+
+function scroll(target, input, key, { viewport, maxScroll }) {
+  const current = Math.min(target.scroll, maxScroll);
+  return { ...target, scroll: navigate(current, input, key, { page: viewport, last: maxScroll }) };
 }
 
 /** Plans the operation once a fresh inventory is available, reusing a load already in progress. */
@@ -64,16 +89,16 @@ function reducePendingReview(state, letter, key) {
   return { state };
 }
 
-function reduceConfirmation(state, letter, key, scrollArea) {
+function reduceConfirmation(state, input, letter, key, layout) {
   const { confirmation } = state;
   if (letter === 'y') return { state, effect: { type: 'execute', confirmation } };
   if (letter === 'n' || key.escape) {
     return { state: { ...state, confirmation: null, message: 'Cancelled · nothing was changed' } };
   }
-  return { state: { ...state, confirmation: { ...confirmation, scroll: scrollBy(confirmation.scroll, key, scrollArea) } } };
+  return { state: { ...state, confirmation: scroll(confirmation, input, key, layout) } };
 }
 
-function reduceResults(state, letter, key, scrollArea) {
+function reduceResults(state, input, letter, key, layout) {
   const { report } = state;
   if (letter === 'q') return { state, effect: { type: 'exit' } };
   if (key.return || key.escape) return { state: { ...state, report: null } };
@@ -81,11 +106,21 @@ function reduceResults(state, letter, key, scrollArea) {
   if (letter === 'r' && retry.length) {
     return requestReview(state, { operation: report.operation, ids: retry.map(({ program }) => program.id) });
   }
-  return { state: { ...state, report: { ...report, scroll: scrollBy(report.scroll, key, scrollArea) } } };
+  return { state: { ...state, report: scroll(report, input, key, layout) } };
+}
+
+const overlayKeys = { help: '?', details: 'd', error: 'e' };
+
+function reduceOverlay(state, input, letter, key, layout) {
+  const { overlay } = state;
+  if (letter === 'q') return { state, effect: { type: 'exit' } };
+  if (key.escape || key.return || letter === overlayKeys[overlay.name]) return { state: { ...state, overlay: null } };
+  return { state: { ...state, overlay: scroll(overlay, input, key, layout) } };
 }
 
 function reduceFilter(state, input, key) {
-  if (key.escape || key.return) return { state: { ...state, filtering: false, cursor: 0 } };
+  if (key.escape) return { state: { ...state, filtering: false, query: '', cursor: 0 } };
+  if (key.return) return { state: { ...state, filtering: false, cursor: 0 } };
   const query = key.backspace || key.delete
     ? [...state.query].slice(0, -1).join('')
     : state.query + stripControls(input);
@@ -95,72 +130,104 @@ function reduceFilter(state, input, key) {
 function selectCategory(state) {
   const category = categories[state.categoryIndex];
   if (state.view !== 'catalog' || category === 'All') {
-    return { ...state, message: 'Choose a specific category in the catalog before selecting all its programs.' };
+    return { ...state, message: 'Choose a category with ←→ in the catalog view first.' };
   }
   const ids = state.inventory.programs.filter((program) => program.category === category).map(({ id }) => id);
   return {
     ...state,
     selected: new Set([...state.selected, ...ids]),
-    message: `Selected all ${ids.length} programs in ${category}. Press Enter to review the installation.`,
+    message: `Selected all ${ids.length} programs in ${category}`,
   };
 }
 
-/**
- * Applies one key press. Side effects are returned, never run:
- * exit, load (read the inventory) or execute (run a confirmed plan).
- * `scrollArea` is the `{ viewport, maxScroll }` of the confirmation or results screen.
- */
-export function reduceKey(state, input, key, scrollArea) {
-  // Ink also sets `meta` for a plain Escape.
-  if (key.ctrl || (key.meta && !key.escape)) return { state };
-  const letter = input.length === 1 ? input.toLowerCase() : '';
-  if (state.pendingReview) return reducePendingReview(state, letter, key);
-  if (state.confirmation) return reduceConfirmation(state, letter, key, scrollArea);
-  if (state.report) return reduceResults(state, letter, key, scrollArea);
-  if (state.filtering) return reduceFilter(state, input, key);
+function clearNext(state) {
+  if (state.query) return { ...state, query: '', cursor: 0, message: 'Filter cleared' };
+  if (state.selected.size) return { ...state, selected: new Set(), message: 'Selection cleared' };
+  return { ...state, message: 'Press Q to quit.' };
+}
 
-  if (letter === 'q' || key.escape) return { state, effect: { type: 'exit' } };
+function reduceCatalog(state, input, letter, key, layout) {
+  if (letter === 'q') return { state, effect: { type: 'exit' } };
+  if (key.escape) return { state: clearNext(state) };
   if (letter === 'u') {
     return state.loading ? { state }
       : { state: { ...state, loading: true, message: 'Inventory refreshed' }, effect: { type: 'load' } };
   }
   if (letter === 'i') return requestReview(state, { operation: 'reinstall' });
-  if (letter === 'r' && state.selected.size) return requestReview(state, { operation: 'remove' });
-  if (key.return && state.selected.size) return requestReview(state, { operation: 'install' });
+  if (key.return || letter === 'r') {
+    if (state.selected.size) return requestReview(state, { operation: key.return ? 'install' : 'remove' });
+    return { state: { ...state, message: `Nothing selected · Space selects, then ${key.return ? 'Enter installs' : 'R removes'}` } };
+  }
 
+  if (letter === '?') return { state: { ...state, overlay: { name: 'help', scroll: 0 } } };
+  if (letter === 'e' && inventoryErrors(state.inventory).length) {
+    return { state: { ...state, overlay: { name: 'error', scroll: 0 } } };
+  }
+  if (letter === 'd') {
+    if (layout.canShowDetails) return { state: { ...state, showDetails: !state.showDetails } };
+    return activeProgram(state) ? { state: { ...state, overlay: { name: 'details', scroll: 0 } } } : { state };
+  }
   if (letter === '/') return { state: { ...state, filtering: true } };
-  if (letter === 'd') return { state: { ...state, showDetails: !state.showDetails } };
   if (letter === 'a') return { state: selectCategory(state) };
+  if (letter === 'c') return { state: { ...state, selected: new Set(), message: 'Selection cleared' } };
+  if (letter === 's') return { state: { ...state, view: 'selected', categoryIndex: 0, query: '', cursor: 0 } };
   if (key.tab) {
-    return { state: { ...state, view: state.view === 'catalog' ? 'installed' : 'catalog', cursor: 0 } };
+    const step = key.shift ? views.length - 1 : 1;
+    return { state: { ...state, view: views[(views.indexOf(state.view) + step) % views.length], cursor: 0 } };
   }
   if (key.leftArrow || key.rightArrow) {
     const step = key.rightArrow ? 1 : categories.length - 1;
     return { state: { ...state, categoryIndex: (state.categoryIndex + step) % categories.length, cursor: 0 } };
   }
-  if (key.upArrow || key.downArrow) {
-    const total = Math.max(1, visiblePrograms(state).length);
-    const cursor = Math.min(state.cursor, total - 1);
-    return { state: { ...state, cursor: (cursor + (key.downArrow ? 1 : total - 1)) % total } };
-  }
+  const active = activeProgram(state);
+  if (!active) return { state };
   if (letter === ' ' || letter === 'x') {
-    const active = activeProgram(state);
-    if (!active) return { state };
     const selected = new Set(state.selected);
     if (!selected.delete(active.id)) selected.add(active.id);
     return { state: { ...state, selected } };
   }
-  return { state };
+  const last = visiblePrograms(state).length - 1;
+  const current = Math.min(state.cursor, last);
+  // Single steps wrap around; pages stop at the ends.
+  let cursor = navigate(current, input, key, { page: layout.viewport, last });
+  if (cursor === current && (key.downArrow || letter === 'j')) cursor = 0;
+  else if (cursor === current && (key.upArrow || letter === 'k')) cursor = last;
+  return { state: { ...state, cursor } };
+}
+
+function followCursor(state, { viewport }) {
+  const total = visiblePrograms(state).length;
+  const cursor = Math.min(state.cursor, Math.max(0, total - 1));
+  return { ...state, cursor, top: windowStart({ top: state.top, cursor, total, viewport }) };
+}
+
+/**
+ * Applies one key press. Side effects are returned, never run:
+ * exit, load (read the inventory) or execute (run a confirmed plan).
+ * `layout` belongs to the current view: a scrollable screen or the catalog.
+ */
+export function reduceKey(state, input, key, { tooSmall, layout }) {
+  // Ink also sets `meta` for a plain Escape.
+  if (key.ctrl || (key.meta && !key.escape)) return { state };
+  const letter = input.length === 1 ? input.toLowerCase() : '';
+  // Nothing may be confirmed or changed while it cannot be seen.
+  if (tooSmall) return letter === 'q' && !state.filtering ? { state, effect: { type: 'exit' } } : { state };
+  if (state.pendingReview) return reducePendingReview(state, letter, key);
+  if (state.confirmation) return reduceConfirmation(state, input, letter, key, layout);
+  if (state.report) return reduceResults(state, input, letter, key, layout);
+  if (state.overlay) return reduceOverlay(state, input, letter, key, layout);
+  const result = state.filtering ? reduceFilter(state, input, key) : reduceCatalog(state, input, letter, key, layout);
+  return { ...result, state: followCursor(result.state, layout) };
 }
 
 function reinstallRefusal(selected, active) {
   if (selected.size) {
-    return 'No selected program is confirmed installed; resolve any Homebrew errors or select an installed program.';
+    return 'No selected program is confirmed installed';
   }
-  if (!active) return 'No program is available to reinstall.';
+  if (!active) return 'No program to reinstall';
   return active.installed === null
-    ? `Cannot determine whether ${active.name} is installed; resolve the Homebrew error and press U.`
-    : `${active.name} is not installed; focus an installed program to reinstall it.`;
+    ? `${active.name}: installed state unknown · see E error`
+    : `${active.name} is not installed`;
 }
 
 /** A failed reinstall can leave a program uninstalled; retrying it must then install it. */
@@ -194,10 +261,12 @@ export function applyInventory(state, inventory) {
   // The fresh inventory can change the Installed view; keep the cursor on the same program.
   const activeId = activeProgram(state)?.id;
   const next = { ...state, inventory, loading: false, pendingReview: null };
+  if (state.overlay?.name === 'error' && !inventoryErrors(inventory).length) next.overlay = null;
+  if (state.overlay?.name === 'details' && !activeProgram(next)) next.overlay = null;
   const cursor = visiblePrograms(next).findIndex(({ id }) => id === activeId);
   if (cursor !== -1) next.cursor = cursor;
   else if (state.pendingReview?.operation === 'reinstall' && !state.pendingReview.ids && !state.selected.size) {
-    return { ...next, message: 'The highlighted program is no longer listed; select another one to reinstall it.' };
+    return { ...next, message: 'The highlighted program is no longer listed' };
   }
   return state.pendingReview ? reviewOperation(next, state.pendingReview) : next;
 }
@@ -212,7 +281,7 @@ export function showResults(state, { operation }, report) {
     report: { ...report, operation, scroll: 0 },
     selected: new Set(retry.map(({ program }) => program.id)),
     message: retry.length
-      ? `${retry.length} program(s) failed or did not run and are still selected`
+      ? `${retry.length} failed or not run · still selected`
       : 'Operation completed',
   };
 }
