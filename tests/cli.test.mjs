@@ -593,7 +593,6 @@ test('reinstall dry-run uses Homebrew reinstall for installed formulae and casks
   assert.match(result.stdout, /brew "reinstall" "--cask" "--appdir=\/Applications\/Tools" "rectangle"/);
   assert.match(result.stdout, /brew "reinstall" "--formula" "jq"/);
   assert.match(result.stdout, /brew "reinstall" "--cask" "--appdir=\/Applications\/Others" "spotify"/);
-  assert.doesNotMatch(result.stdout, /"--no-quarantine"/);
 });
 
 test('reinstall refuses a program that is not installed', () => {

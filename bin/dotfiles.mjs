@@ -3,6 +3,7 @@ import path from 'node:path';
 import React from 'react';
 import { render } from 'ink';
 import Dashboard from './ui/dashboard.mjs';
+import { drainTerminalInput } from './ui/drain-input.mjs';
 import {
   categoryProgramIds,
   command,
@@ -114,7 +115,10 @@ async function main(args) {
   }
   if (commandName === 'tui' || commandName === 'interactive') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Interactive mode requires a terminal; use dotfiles list/install instead.');
-    const app = render(React.createElement(Dashboard, { onExit: () => app.unmount() }));
+    const app = render(React.createElement(Dashboard, {
+      onExit: () => app.unmount(),
+      drainInput: drainTerminalInput,
+    }));
     await app.waitUntilExit();
     return 0;
   }

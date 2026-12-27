@@ -20,11 +20,16 @@ bash main.sh --tui
 ├── main.sh                        # Core setup or Ink program manager dispatcher
 ├── bootstrap.sh                   # Remote bootstrap: clone + core setup
 ├── bin/dotfiles.mjs               # CLI entry point and command dispatch
-├── bin/ui/dashboard.mjs          # Interactive catalog and actions
+├── bin/ui/                        # Ink program manager
+│   ├── dashboard.mjs              # Catalog view, runs side effects
+│   ├── confirmation.mjs           # Scrollable plan review
+│   ├── state.mjs                  # Pure key/state reducer
+│   └── use-input-guard.mjs        # Drops keys typed during operations
 ├── package.json                   # CLI dependencies and tests
 ├── lib/
 │   ├── programs/
-│   │   ├── manager.mjs            # Catalog, Homebrew inventory, install/remove
+│   │   ├── manager.mjs            # Catalog, Homebrew inventory, plan execution
+│   │   ├── plan.mjs               # Install/reinstall/remove plans and their descriptions
 │   │   ├── reinstall-selection.mjs
 │   │   ├── colima/                # Colima bundle lifecycle recipe
 │   │   ├── neovim/                # Neovim config and Tree-sitter CLI bundle recipe
@@ -105,4 +110,4 @@ Installing or removing the Colima catalog entry manages QEMU, Docker CLI, and Bu
 All runtimes (Node.js, pnpm, Python, Java) are managed through ASDF. Versions are pinned in `config/asdf/tool-versions`. Core setup installs these pins and never edits the file; only `main.sh --update` changes them. Python has a plugin but no pinned version.
 
 ### Adding a program
-Add each program to its category file in `config/programs/catalog/`, under its `cask` or `formula` array. Do not repeat the category field; the loader gets it from the category name in `config/programs.json`. The loader adds the matching `kind`. Each entry must have a boolean `active` field. Set `active: false` to retain the entry while excluding it from listings, selection, and profiles; this does not uninstall it, and `remove <id>` remains available. `config/programs.json` defines category order and file mappings. Add the program to `config/programs/profiles.json` only when it belongs to a curated profile. If it has a `recipe`, add its display label to `config/programs/recipes.json`. The Ink manager and CLI derive category-wide installs from the assembled catalogue. Keep app-specific setup or update behavior in `lib/programs/<app>/`; keep generic Homebrew install/reinstall/remove behavior in `lib/programs/manager.mjs`.
+Add each program to its category file in `config/programs/catalog/`, under its `cask` or `formula` array. Do not repeat the category field; the loader gets it from the category name in `config/programs.json`. The loader adds the matching `kind`. Each entry must have a boolean `active` field. Set `active: false` to retain the entry while excluding it from listings, selection, and profiles; this does not uninstall it, and `remove <id>` remains available. `config/programs.json` defines category order and file mappings. Add the program to `config/programs/profiles.json` only when it belongs to a curated profile. If it has a `recipe`, add its display label to `config/programs/recipes.json`. The Ink manager and CLI derive category-wide installs from the assembled catalogue. Keep app-specific setup or update behavior in `lib/programs/<app>/`; keep generic Homebrew install/reinstall/remove behavior in `lib/programs/plan.mjs` (what will happen) and `lib/programs/manager.mjs` (running it). A recipe exposes its bundled packages, `apply`, and `describe`; the Ink confirmation shows `describe`, so list every package and file change there.

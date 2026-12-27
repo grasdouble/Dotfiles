@@ -6,40 +6,35 @@
       "active": false,
       "name": "NVIDIA GeForce NOW",
       "package": "nvidia-geforce-now",
-      "appdir": "/Applications/Games",
-      "noQuarantine": true
+      "appdir": "/Applications/Games"
     },
     {
       "id": "epic-games",
       "active": true,
       "name": "Epic Games Launcher",
       "package": "epic-games",
-      "appdir": "/Applications/Games",
-      "noQuarantine": true
+      "appdir": "/Applications/Games"
     },
     {
       "id": "steam",
       "active": true,
       "name": "Steam",
       "package": "steam",
-      "appdir": "/Applications/Games",
-      "noQuarantine": true
+      "appdir": "/Applications/Games"
     },
     {
       "id": "prismlauncher",
       "active": true,
       "name": "Prism Launcher",
       "package": "prismlauncher",
-      "appdir": "/Applications/Games",
-      "noQuarantine": true
+      "appdir": "/Applications/Games"
     },
     {
       "id": "scummvm",
       "active": true,
       "name": "ScummVM",
       "package": "scummvm-app",
-      "appdir": "/Applications/Games",
-      "noQuarantine": true
+      "appdir": "/Applications/Games"
     },
     {
       "id": "obs",
@@ -53,8 +48,7 @@
       "active": false,
       "name": "OpenEmu",
       "package": "openemu",
-      "appdir": "/Applications/Games",
-      "noQuarantine": true
+      "appdir": "/Applications/Games"
     },
     {
       "id": "sony-ps-remote-play",

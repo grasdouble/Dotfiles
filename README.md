@@ -70,11 +70,13 @@ bash main.sh doctor --repair
 bash main.sh update --dry-run
 ```
 
-IDs and categories are listed by `list`; `list --json` emits the catalogue, Homebrew-detected install state, and installed package versions (`null` when unavailable). Run `install --category Games` to install all applications in a category, or use `install <id...>` / `install --profile <name>` for individual programs and curated profiles. Installed packages are skipped unless Homebrew's installed Cask metadata shows that an app's recorded destination differs from the catalog's `appdir`; then `install` reinstalls that Cask into the new directory and, after a successful reinstall, removes the previous `.app` bundle reported by Homebrew. `list` marks these entries as needing reinstallation. In the Ink manager, use `←/→` to choose a category, `A` to select all its programs, then `Enter` to install; `Space` still selects individual programs. The selected program's details panel and `list` output show installed versions. Press `I`/`i` while an installed program is highlighted to reinstall it; with multiple programs selected, the same shortcut reinstalls the installed selections. The manager also supports confirmed removal; removal uses Homebrew uninstall and does not request `--zap`.
+IDs and categories are listed by `list`; `list --json` emits the catalogue, Homebrew-detected install state, and installed package versions (`null` when unavailable). Run `install --category Games` to install all applications in a category, or use `install <id...>` / `install --profile <name>` for individual programs and curated profiles. Installed packages are skipped unless Homebrew's installed Cask metadata shows that an app's recorded destination differs from the catalog's `appdir`; then `install` reinstalls that Cask into the new directory and, after a successful reinstall, removes the previous `.app` bundle reported by Homebrew. `list` marks these entries as needing reinstallation. In the Ink manager, use `←/→` to choose a category, `A` to select all its programs, then `Enter` to review the installation; `Space` still selects individual programs. The selected program's details panel and `list` output show installed versions. Press `I`/`i` while an installed program is highlighted to reinstall it; with multiple programs selected, the same shortcut reinstalls the installed selections. Press `R`/`r` to remove the selection; removal uses Homebrew uninstall and does not request `--zap`.
+
+Every install, reinstall, and removal in the Ink manager first opens a confirmation screen listing the exact Homebrew commands, bundled packages, configuration changes, and old `.app` bundles to delete. Scroll long lists with `↑/↓` or `PgUp/PgDn`, press `Y` to confirm, or `N`/`Esc` to cancel. A bundle's remaining packages are listed and removed even when its main program is not installed. Removals from the Ink manager keep dependencies that become unused; run `brew autoremove` to remove them. Keys typed while an operation runs are discarded, except `Ctrl-C`, which quits when the operation ends. If one program fails, the others still run. Letter shortcuts work in either case, and text can be pasted into the filter.
 
 `drift` is read-only. It compares the active catalogue with Homebrew's installed formulae and Casks. It reports missing catalog programs, explicitly installed formula leaves and Casks not represented in the catalog, and installed applications whose destination differs from `appdir`; formula dependencies are excluded. Core setup formulae and recipe bundle formulae are recognized as managed. Use `drift --json` for machine-readable output, including installed versions. The catalog does not pin expected package versions, so version differences cannot be reported.
 
-In the Ink dashboard, an installed Cask with a changed destination is marked `APPDIR OLD` in the status column and details panel. Select it and press `Enter` to reinstall it at the catalog's current `appdir`.
+In the Ink dashboard, an installed Cask with a changed destination is marked `APPDIR OLD` in the status column and details panel. Select it and press `Enter`, then confirm, to reinstall it at the catalog's current `appdir`; the confirmation shows the old app bundle that will be deleted.
 
 If `brew list` fails (for example, because an installed package belongs to an untrusted tap), the dashboard keeps the affected package kind `UNKNOWN`, displays the failed command and Homebrew's error, and preserves known states for the other kind. Press `U` to refresh after resolving the Homebrew issue. `list` prints full diagnostics to stderr and exits with status 1; `list --json` still emits its JSON array on stdout, with `installed: null` for unknown states. `drift` refuses to produce an incomplete report, and install/reinstall/remove refuse packages whose installed state is unknown. Dotfiles never trusts taps or bypasses Homebrew's trust checks automatically.
 
@@ -143,7 +145,7 @@ The Zsh alias `dotfiles` dispatches through `main.sh`: run `dotfiles` for help, 
 bootstrap.sh                  # One-liner entry point
 main.sh                       # Core setup and CLI dispatcher
 bin/dotfiles.mjs              # CLI entry point, argument parsing, and dispatch
-bin/ui/dashboard.mjs          # Interactive program catalog and actions
+bin/ui/                       # Ink program manager: dashboard, confirmation, state reducer, input guard
 package.json                  # CLI dependencies and npm scripts
 config/
 ├── programs.json             # Ordered index of category catalogs
@@ -158,7 +160,8 @@ config/
 └── herdr/                    # Herdr TUI config and custom commands
 lib/
 ├── programs/
-│   ├── manager.mjs           # Catalog, Homebrew inventory, install/remove
+│   ├── manager.mjs           # Catalog, Homebrew inventory, plan execution
+│   ├── plan.mjs              # Install/reinstall/remove plans and their descriptions
 │   ├── reinstall-selection.mjs
 │   ├── colima/               # Colima plus QEMU, Docker CLI, and Buildx bundle
 │   ├── neovim/               # Neovim config and Tree-sitter CLI bundle recipe

@@ -1,34 +1,21 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box, Text, useInput, useStdout } from 'ink';
 import {
   categories,
+  executePlan,
   getInventory,
-  perform,
   recipeLabels,
-  resolvePrograms,
 } from '../../lib/programs/manager.mjs';
-import { resolveReinstallSelection } from '../../lib/programs/reinstall-selection.mjs';
+import { Confirmation, layoutConfirmation } from './confirmation.mjs';
+import { Panel } from './panel.mjs';
+import {
+  createState, finishOperation, reduceKey, reviewOperation, visiblePrograms,
+} from './state.mjs';
+import { fitCell } from './text.mjs';
+import { useInputGuard } from './use-input-guard.mjs';
 
+const homebrew = { getInventory: () => getInventory({ includeAppTargets: true }), executePlan };
 
-function Panel({ title, color = 'cyan', width, marginLeft = 0, children }) {
-  return React.createElement(Box, {
-    flexDirection: 'column',
-    borderStyle: 'single',
-    borderColor: color,
-    paddingX: 1,
-    width,
-    marginLeft,
-  },
-  React.createElement(Text, { bold: true, color }, title),
-  children);
-}
-
-function fitCell(value, width) {
-  const text = String(value);
-  if (width < 1) return '';
-  if (text.length > width) return `${text.slice(0, Math.max(0, width - 1))}…`;
-  return text.padEnd(width);
-}
 function useTerminalSize() {
   const { stdout } = useStdout();
   const [size, setSize] = useState(() => ({
@@ -52,19 +39,56 @@ export function statusFor(program) {
   return program.installed === null ? 'UNKNOWN' : program.installed ? 'INSTALLED' : 'AVAILABLE';
 }
 
-function Dashboard({ onExit }) {
+function Dashboard({ onExit, drainInput, manager = homebrew }) {
   const { columns, rows } = useTerminalSize();
-  const [categoryIndex, setCategoryIndex] = useState(0);
-  const [cursor, setCursor] = useState(0);
-  const [selected, setSelected] = useState(() => new Set());
-  const [confirmRemoval, setConfirmRemoval] = useState(false);
-  const [refreshInventory, setRefreshInventory] = useState(0);
-  const [message, setMessage] = useState('Ready · select programs to install or remove');
-  const [query, setQuery] = useState('');
-  const [filtering, setFiltering] = useState(false);
-  const [view, setView] = useState('catalog');
-  const [showDetails, setShowDetails] = useState(columns >= 78);
-  const { programs: inventory, errors: inventoryErrors } = useMemo(() => getInventory(), [refreshInventory]);
+  const [state, setState] = useState(() => createState({
+    inventory: manager.getInventory(),
+    showDetails: columns >= 78,
+  }));
+  // Keys can arrive faster than React renders, so handlers read the latest state from here.
+  const latest = useRef(state);
+  const update = (next) => {
+    latest.current = next;
+    setState(next);
+  };
+  const guard = useInputGuard({ drainInput, onInterrupt: onExit });
+
+  const runEffect = (effect) => {
+    if (effect.type === 'exit') {
+      onExit();
+      return;
+    }
+    guard.run(() => {
+      if (effect.type === 'refresh') {
+        update({ ...latest.current, inventory: manager.getInventory(), message: 'Inventory refreshed' });
+      } else if (effect.type === 'review') {
+        update(reviewOperation(latest.current, effect.operation, manager.getInventory()));
+      } else {
+        // Homebrew would otherwise also remove dependencies the confirmation did not list.
+        const failures = manager.executePlan(effect.confirmation.plan, { env: { HOMEBREW_NO_AUTOREMOVE: '1' } });
+        update(finishOperation(latest.current, effect.confirmation, failures, manager.getInventory()));
+      }
+    });
+  };
+
+  useInput((input, key) => {
+    if (guard.rejectsInput()) return;
+    const { confirmation } = latest.current;
+    const scrollArea = confirmation ? layoutConfirmation(confirmation, { columns, rows }) : undefined;
+    const { state: next, effect } = reduceKey(latest.current, input, key, scrollArea);
+    if (next !== latest.current) update(next);
+    if (effect) runEffect(effect);
+  });
+
+  if (state.confirmation) {
+    return React.createElement(Confirmation, { confirmation: state.confirmation, columns, rows });
+  }
+  return React.createElement(Catalog, { state, columns, rows });
+}
+
+function Catalog({ state, columns, rows }) {
+  const { categoryIndex, cursor, selected, message, query, filtering, view, showDetails } = state;
+  const { programs: inventory, errors: inventoryErrors } = state.inventory;
   let installedCount = 0;
   let availableCount = 0;
   for (const program of inventory) {
@@ -72,12 +96,7 @@ function Dashboard({ onExit }) {
     else if (program.installed === false) availableCount += 1;
   }
   const unknownCount = inventory.length - installedCount - availableCount;
-  const normalizedQuery = query.toLowerCase();
-  const visible = inventory.filter((program) =>
-    (view !== 'installed' || program.installed === true) &&
-    (categories[categoryIndex] === 'All' || program.category === categories[categoryIndex]) &&
-    `${program.id} ${program.name} ${program.package} ${program.appdirOutdated ? 'appdir changed' : ''}`
-      .toLowerCase().includes(normalizedQuery));
+  const visible = visiblePrograms(state);
   const activeIndex = Math.min(cursor, Math.max(0, visible.length - 1));
   const active = visible[activeIndex];
   const sideBySide = showDetails && columns >= 78;
@@ -117,94 +136,6 @@ function Dashboard({ onExit }) {
   React.createElement(Text, { bold: true, color: card.color }, String(card.value).padStart(2, '0')),
   React.createElement(Text, { dimColor: true }, fitCell(card.note, Math.max(1, (columns >= 78 ? cardWidth : panelWidth) - 4))))));
 
-  useInput((input, key) => {
-    if (confirmRemoval) {
-      if (input === 'y') {
-        const status = perform('remove', resolvePrograms([...selected]));
-        setMessage(status === 0 ? 'Removal completed' : 'Some removals failed');
-        setSelected(new Set());
-        setConfirmRemoval(false);
-        setRefreshInventory((value) => value + 1);
-      } else if (input === 'n' || key.escape) {
-        setConfirmRemoval(false);
-        setMessage('Removal cancelled');
-      }
-      return;
-    }
-    if (filtering) {
-      if (key.escape || key.return) setFiltering(false);
-      else if (key.backspace || key.delete) setQuery((value) => value.slice(0, -1));
-      else if (input && input.length === 1 && input >= ' ') setQuery((value) => value + input);
-      setCursor(0);
-      return;
-    }
-    if (input === 'q' || key.escape) { onExit(); return; }
-    if (input === '/') { setFiltering(true); return; }
-    if (input === 'u' || input === 'U') {
-      setRefreshInventory((value) => value + 1);
-      setMessage('Inventory refreshed');
-      return;
-    }
-    if (key.tab) {
-      setView((value) => value === 'catalog' ? 'installed' : 'catalog');
-      setCursor(0);
-      return;
-    }
-    if (input === 'd') { setShowDetails((value) => !value); return; }
-    if (key.leftArrow || key.rightArrow) {
-      setCategoryIndex((index) => (index + (key.rightArrow ? 1 : categories.length - 1)) % categories.length);
-      setCursor(0);
-      return;
-    }
-    if (input === 'a' || input === 'A') {
-      if (view !== 'catalog' || categories[categoryIndex] === 'All') {
-        setMessage('Choose a specific category in the catalog before selecting all its programs.');
-      } else {
-        const categoryPrograms = inventory.filter((program) => program.category === categories[categoryIndex]);
-        setSelected((current) => new Set([...current, ...categoryPrograms.map(({ id }) => id)]));
-        setMessage(`Selected all ${categoryPrograms.length} programs in ${categories[categoryIndex]}. Press Enter to install.`);
-      }
-      return;
-    }
-    if (key.upArrow) setCursor((index) => (index + visible.length - 1) % Math.max(visible.length, 1));
-    if (key.downArrow) setCursor((index) => (index + 1) % Math.max(visible.length, 1));
-    if ((input === ' ' || input === 'x') && active) {
-      setSelected((current) => {
-        const next = new Set(current);
-        if (next.has(active.id)) next.delete(active.id); else next.add(active.id);
-        return next;
-      });
-    }
-    if (key.return && selected.size) {
-      const status = perform('install', resolvePrograms([...selected]));
-      setMessage(status === 0 ? 'Installation completed' : 'Some installations failed');
-      setSelected(new Set());
-      setRefreshInventory((value) => value + 1);
-    }
-    if (input === 'I' || input === 'i') {
-      const { programs: reinstallSelection, skipped } = resolveReinstallSelection(selected, active, inventory);
-      if (!reinstallSelection.length) {
-        const reason = selected.size
-          ? 'No selected program is confirmed installed; resolve any Homebrew errors or select an installed program.'
-          : active?.installed === null ? `Cannot determine whether ${active.name} is installed; resolve the Homebrew error and press U.`
-            : active ? `${active.name} is not installed; focus an installed program to reinstall it.` : 'No program is available to reinstall.';
-        setMessage(reason);
-      } else {
-        const status = perform('reinstall', reinstallSelection);
-        setMessage(status === 0
-          ? `Reinstallation completed${skipped ? ` · skipped ${skipped} selection(s) not confirmed installed` : ''}`
-          : 'Some selected programs could not be reinstalled');
-        setSelected(new Set());
-        setRefreshInventory((value) => value + 1);
-      }
-      return;
-    }
-    if (input === 'r' && selected.size) {
-      setConfirmRemoval(true);
-      setMessage(`Remove ${selected.size} selected program(s)? Confirm with y; cancel with n.`);
-    }
-  });
-
   const nameWidth = Math.max(8, Math.floor((listInner - 24) * 0.65));
   const categoryWidth = Math.max(6, listInner - 24 - nameWidth);
   const tableHeader = [
@@ -237,7 +168,6 @@ function Dashboard({ onExit }) {
     ['INSTALLED VERSION', active.installed ? active.version || 'Not reported' : '—'],
     ...(active.appdir ? [['INSTALL TO', active.appdir]] : []),
     ...(active.appdirOutdated ? [['APPDIR STATUS', 'Reinstall required']] : []),
-    ...(active.noQuarantine ? [['OPTION', 'Install without quarantine']] : []),
     ...(active.recipe ? [['RECIPE', recipeLabels[active.recipe] ?? active.recipe]] : []),
   ] : [['DETAILS', 'Select a program to inspect its installation metadata.']];
   const detailsPanel = React.createElement(Panel, {
@@ -265,12 +195,10 @@ function Dashboard({ onExit }) {
     flexDirection: sideBySide ? 'row' : 'column',
     alignItems: 'stretch',
   }, listPanel, showDetails ? detailsPanel : null);
-  const shortcutLines = confirmRemoval
-    ? ['Y confirm removal · N/Esc cancel']
-    : [
-      '↑↓ move · Space select · A all in category · Enter install · I reinstall active/selected',
-      'R remove · U refresh · Tab view · / filter · ←→ category · D details · Q quit',
-    ];
+  const shortcutLines = [
+    '↑↓ move · Space select · A all in category · Enter install · I reinstall active/selected',
+    'R remove · U refresh · Tab view · / filter · ←→ category · D details · Q quit',
+  ];
 
   return React.createElement(Box, { flexDirection: 'column', height: rows, width: columns, paddingX: 1 },
     React.createElement(Text, { dimColor: true, bold: true },
@@ -299,8 +227,7 @@ function Dashboard({ onExit }) {
       marginTop: 1,
     }, panels),
     React.createElement(Panel, {
-      title: confirmRemoval ? 'CONFIRM REMOVAL' : 'ACTIVITY',
-      color: confirmRemoval ? 'yellow' : 'cyan',
+      title: 'ACTIVITY',
       marginTop: 1,
     }, React.createElement(Text, null, fitCell(message, panelWidth - 4))),
     ...shortcutLines.map((line, index) => React.createElement(Text, {

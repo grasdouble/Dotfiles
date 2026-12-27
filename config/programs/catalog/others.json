@@ -6,8 +6,7 @@
       "active": true,
       "name": "Spotify",
       "package": "spotify",
-      "appdir": "/Applications/Others",
-      "noQuarantine": true
+      "appdir": "/Applications/Others"
     },
     {
       "id": "calibre",
@@ -49,8 +48,7 @@
       "active": true,
       "name": "Vivaldi",
       "package": "vivaldi",
-      "appdir": "/Applications/Others",
-      "noQuarantine": true
+      "appdir": "/Applications/Others"
     },
     {
       "id": "firefox",
