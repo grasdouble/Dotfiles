@@ -21,20 +21,20 @@
 
 # Forgejo API curl: _forgejo_curl <METHOD> <path> [extra curl args...]
 _forgejo_curl() {
-  local method="$1" path="$2"; shift 2
+  local method="$1" endpoint="$2"; shift 2
   curl -sf -X "$method" \
     -H "Authorization: token $FORGEJO_TOKEN" \
     -H "Content-Type: application/json" \
-    "$FORGEJO_URL$path" "$@"
+    "$FORGEJO_URL$endpoint" "$@"
 }
 
 # GitHub API curl: _forgejo_gh_curl <path> [extra curl args...]
 _forgejo_gh_curl() {
-  local path="$1"; shift
+  local endpoint="$1"; shift
   curl -sf \
     -H "Authorization: token $GITHUB_TOKEN" \
     -H "Accept: application/vnd.github+json" \
-    "https://api.github.com$path" "$@"
+    "https://api.github.com$endpoint" "$@"
 }
 
 # Validates Colima is running and all required env vars are set.

@@ -48,7 +48,7 @@ teardown() {
 @test "requires a config choice for non-interactive installs" {
     run env -u DOTFILES_OMP_CONFIG "$REPO_ROOT/lib/programs/omp/scripts/link_config.sh" </dev/null
     [ "$status" -ne 0 ]
-    [[ "$output" == *"DOTFILES_OMP_CONFIG=personal or professional"* ]]
+    [[ "$output" == *"DOTFILES_OMP_CONFIG=personal or professional"* ]] || return 1
 }
 
 @test "prompts for and links the professional config in a terminal" {
@@ -56,6 +56,6 @@ teardown() {
         FAKE_OMP_AGENT_DIR="$FAKE_OMP_AGENT_DIR" PATH="$PATH" bash -c \
         '{ sleep 0.2; printf "2"; sleep 0.2; } | /usr/bin/script -q /dev/null bash "$REPO_ROOT/lib/programs/omp/scripts/link_config.sh"'
     [ "$status" -eq 0 ]
-    [[ "$output" == *"Choose the OMP configuration"* ]]
+    [[ "$output" == *"Choose the OMP configuration"* ]] || return 1
     [ "${FAKE_OMP_AGENT_DIR}/config.yml" -ef "$REPO_ROOT/config/omp/config.professional.yml" ]
 }

@@ -4,19 +4,19 @@
 # bootstrap.sh — One-liner dotfiles installer
 #
 # Usage:
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/noofreuuuh/Dotfiles/main/bootstrap.sh)"
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/grasdouble/Dotfiles/main/bootstrap.sh)"
 #
 # Or clone manually:
-#   git clone https://github.com/noofreuuuh/Dotfiles.git ~/Dotfiles && cd ~/Dotfiles && bash main.sh core
+#   git clone https://github.com/grasdouble/Dotfiles.git ~/Dotfiles && cd ~/Dotfiles && bash main.sh core
 # ============================================================================
 
 set -eo pipefail
 
-REPO="https://github.com/noofreuuuh/Dotfiles.git"
+REPO="https://github.com/grasdouble/Dotfiles.git"
 DEFAULT_DEST="$(pwd)/Dotfiles"
 
 # Colors
-RED='\033[0;31m'; GREEN='\033[0;32m'; CYAN='\033[0;36m'
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'
 BOLD='\033[1m';   DIM='\033[2m';      RESET='\033[0m'
 
 echo -e "${CYAN}"
@@ -69,7 +69,8 @@ if [[ -d "$DEST/.git" ]]; then
     echo -e "${DIM}[INFO]${RESET}  Existing repo found at ${DEST} — pulling latest..."
     if ! git -C "$DEST" pull --ff-only 2>&1; then
         echo -e "${RED}[ERROR]${RESET} git pull failed. The local repo may have uncommitted changes or a diverged branch."
-        echo -e "${DIM}       To fix: cd ${DEST} && git fetch origin && git reset --hard origin/main${RESET}"
+        echo -e "${DIM}       To keep your changes: cd \"${DEST}\" && git stash && git pull --rebase && git stash pop${RESET}"
+        echo -e "${DIM}       Or commit them, then run: git pull --rebase${RESET}"
         exit 1
     fi
 elif [[ -e "$DEST" ]] && { [[ ! -d "$DEST" ]] || [[ -n "$(find "$DEST" -mindepth 1 -maxdepth 1 -print -quit)" ]]; }; then
@@ -89,7 +90,7 @@ if [[ -f "${DEST}/package-lock.json" ]] && command -v node &>/dev/null && comman
         if [[ ! -d "${DEST}/node_modules/ink" || ! -d "${DEST}/node_modules/react" ]]; then
             echo -e "  ${DIM}[INFO]${RESET}  Installing the interactive program manager dependencies..."
             if ! (cd "$DEST" && npm ci); then
-                echo -e "  ${YELLOW}[WARN]${RESET}  npm ci failed; the shell-based bootstrap menu remains available."
+                echo -e "  ${YELLOW}[WARN]${RESET}  npm ci failed; core setup does not need it and will continue."
             fi
         fi
     else

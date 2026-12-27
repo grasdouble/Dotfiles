@@ -16,34 +16,34 @@ setup() {
 
 @test "A1: --dry-run sets DRY_RUN=true" {
     parse_args --dry-run
-    [[ "$DRY_RUN" == true ]]
+    [[ "$DRY_RUN" == true ]] || return 1
 }
 
 @test "A2: --doctor sets DOCTOR_MODE=true" {
     parse_args --doctor
-    [[ "$DOCTOR_MODE" == true ]]
+    [[ "$DOCTOR_MODE" == true ]] || return 1
 }
 
 @test "A3: --update enables update mode" {
     parse_args --update
-    [[ "$UPDATE_MODE" == true ]]
+    [[ "$UPDATE_MODE" == true ]] || return 1
 }
 
 @test "A4: core flags set only the four base components" {
     parse_args --brew --git --zsh --asdf
-    [[ "${CLI_SELECTED[0]}" == true ]]
-    [[ "${CLI_SELECTED[1]}" == true ]]
-    [[ "${CLI_SELECTED[2]}" == true ]]
-    [[ "${CLI_SELECTED[3]}" == true ]]
-    [[ "${#CLI_SELECTED[@]}" -eq 4 ]]
+    [[ "${CLI_SELECTED[0]}" == true ]] || return 1
+    [[ "${CLI_SELECTED[1]}" == true ]] || return 1
+    [[ "${CLI_SELECTED[2]}" == true ]] || return 1
+    [[ "${CLI_SELECTED[3]}" == true ]] || return 1
+    [[ "${#CLI_SELECTED[@]}" -eq 4 ]] || return 1
 }
 
 @test "A5: --profile=core selects all four base components" {
     parse_args --profile=core
     for index in 0 1 2 3; do
-        [[ "${CLI_SELECTED[index]}" == true ]]
+        [[ "${CLI_SELECTED[index]}" == true ]] || return 1
     done
-    [[ "${#CLI_SELECTED[@]}" -eq 4 ]]
+    [[ "${#CLI_SELECTED[@]}" -eq 4 ]] || return 1
 }
 
 # ── Group B: has_cli_args ──────────────────────────────────────────────────

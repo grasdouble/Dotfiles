@@ -14,9 +14,9 @@ Personal macOS developer environment setup — by Noofreuuuh
 | Component | Description |
 |-----------|-------------|
 | [Homebrew](https://brew.sh/) | Package manager |
-| [Git](https://git-scm.com/) | Version control — prompts for username & email |
+| [Git](https://git-scm.com/) | Version control — prompts for a missing global username or email |
 | [Zsh + Oh My Zsh](https://ohmyz.sh/) | Shell + PowerLevel10k theme, plugins, aliases |
-| [ASDF](https://asdf-vm.com/) | Runtime version manager — Node.js, pnpm, Python, Java |
+| [ASDF](https://asdf-vm.com/) | Runtime version manager — installs the Node.js, pnpm, Yarn, and Java versions pinned in `config/asdf/tool-versions`, plus the Python plugin without a version |
 
 The first-run shell setup installs only core prerequisites (Homebrew, Git, Zsh, ASDF, and runtimes). Individual applications, categories, and profiles are managed separately through the Ink program manager. Each category has a file in `config/programs/catalog/` with separate `cask` and `formula` arrays; the category is supplied by the index and need not be repeated on each entry. Curated profiles live in `config/programs/profiles.json`, recipe display labels in `config/programs/recipes.json`, and `config/programs.json` defines category file order.
 
@@ -27,7 +27,7 @@ Each program entry has an `active` boolean. Set it to `false` to keep the data w
 ### One-liner (new machine)
 
 ```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/noofreuuuh/Dotfiles/main/bootstrap.sh)"
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/grasdouble/Dotfiles/main/bootstrap.sh)"
 ```
 
 The bootstrap installs core prerequisites only. The first time you run `dotfiles` after Node.js 20+ is available, the program manager installs its npm dependencies automatically.
@@ -35,14 +35,16 @@ The bootstrap installs core prerequisites only. The first time you run `dotfiles
 ### Manual setup and program manager
 
 ```bash
-git clone https://github.com/noofreuuuh/Dotfiles.git ~/Dotfiles
+git clone https://github.com/grasdouble/Dotfiles.git ~/Dotfiles
 cd ~/Dotfiles
 bash main.sh core             # Base setup: Brew, Git, Zsh, ASDF
 bash main.sh                  # Show CLI help
 bash main.sh --tui             # Open the interactive program manager
 ```
 
-The launcher installs its npm dependencies automatically when needed, regardless of the current directory. `bash main.sh core` works without Node.js and installs only core prerequisites, never application bundles.
+The launcher installs its npm dependencies automatically when needed, regardless of the current directory. `bash main.sh core` works without Node.js and installs only core prerequisites, never application bundles. Preview it with `bash main.sh core --dry-run`.
+
+Core setup is safe to run again: installed formulae are skipped, an existing global Git identity is kept, and pinned versions are never changed. Files it replaces or edits (`~/.zshrc`, `~/.p10k.zsh`, `~/.tool-versions`, and `~/.oh-my-zsh` if you confirm its reinstallation) are first kept next to the original as `<name>.pre-dotfiles.<timestamp>.<pid>`. If any component fails, the summary marks it as failed and the command exits with a non-zero status. Logs go to `~/.dotfiles-logs`, or to `LOG_DIR` when it is set; dry runs are not logged.
 
 The CLI requires Node.js 20 or newer. ASDF provides the configured Node.js version after core setup.
 
@@ -93,7 +95,7 @@ git pull --ff-only
 bash main.sh --update
 ```
 
-`--update` refreshes Oh My Zsh and its Git plugins, ASDF plugins and the latest Node.js/pnpm versions, declared global npm packages, Neovim plugins and Mason-managed language servers, formatters and debug adapters, Tree-sitter parsers, and the Nerd Font. It keeps the pinned Java version. It does not run Homebrew upgrades; use `brew update && brew upgrade` separately. `bash main.sh --update --dry-run` previews the update without changes.
+`--update` refreshes Oh My Zsh and its Git plugins, ASDF plugins and the latest Node.js/pnpm versions, declared global npm packages, Neovim plugins and Mason-managed language servers, formatters and debug adapters, Tree-sitter parsers, and the Nerd Font. It keeps the pinned Java version. It is the only command that changes the pins in `config/asdf/tool-versions`, which is a tracked file: commit the change, or run `git stash` before the next `git pull --ff-only` if upstream changed it too. It does not run Homebrew upgrades; use `brew update && brew upgrade` separately. `bash main.sh --update --dry-run` previews the update without changes.
 
 ## Neovim
 
@@ -164,17 +166,17 @@ lib/
 │       ├── recipe.mjs         # Node lifecycle recipe
 │       └── scripts/           # Shell plugin sync and config/extension links
 ├── utils/
-│   └── colors.sh             # Shared colors, logging, progress, brew wrapper
+│   ├── colors.sh             # Shared colors, logging, progress, brew wrapper
+│   └── link_config.sh        # Backup and symlink helpers
 ├── ui/
-│   ├── setup.sh              # Core setup UI and summaries
-│   └── prompt_for_multiselect.sh
+│   └── setup.sh              # Core setup UI and summaries
 ├── doctor.sh                 # Environment health check
 ├── install/
 │   ├── brew.sh                 # Homebrew installation
 │   ├── git.sh                  # Git and identity setup
 │   ├── zsh.sh                  # Zsh, Oh My Zsh, plugins, shell config
 │   ├── asdf.sh                 # ASDF plugins and runtimes
-│   └── core_setup.sh           # Core setup menu and install orchestration
+│   └── core_setup.sh           # Core setup orchestration and exit status
 └── update.sh                 # Non-Homebrew update orchestration
 tests/                        # Bats and Node CLI suites
 ```
@@ -183,7 +185,7 @@ tests/                        # Bats and Node CLI suites
 
 After install, `~/.zshrc` contains two injected blocks:
 
-- **pre-omz** — exports `DOTFILE_PATH` and sources `config/zsh/zsh_preload.zsh` (theme, plugins) before Oh My Zsh loads
+- **pre-omz** — exports `DOTFILE_PATH` and sources `config/zsh/zsh_preload.zsh` (theme, plugins) before Oh My Zsh loads; if `~/.zshrc` does not load Oh My Zsh, this block also adds the lines that do
 - **post-omz** — sources `config/zsh/zsh_postload.zsh` (PATH, aliases, tools, p10k) at end of file
 
 Personal overrides go in `~/.zsh_custom.zsh` — created once on first install, never overwritten.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# shellcheck disable=SC2034  # Globals are used by the sourced modules.
 # install_dryrun.bats — Tests for brew_install() and installXxx() in dry-run mode
 # Groups E and F
 
@@ -12,11 +13,6 @@ setup() {
     LOG_FILE=/dev/null
 }
 
-# Helper: run a function with piped stdin (simulates interactive input)
-# Usage: run_with_input "line1\nline2" my_function [args...]
-# Not used directly but kept for documentation
-
-
 # ── Group E: brew_install dry-run ──────────────────────────────────────────
 
 @test "E1: brew_install in dry-run prints [DRY-RUN] and does NOT call brew" {
@@ -26,8 +22,8 @@ setup() {
 
     run brew_install git
     [ "$status" -eq 0 ]
-    [[ "$output" == *"[DRY-RUN]"* ]]
-    [[ "$output" != *"BREW_CALLED"* ]]
+    [[ "$output" == *"[DRY-RUN]"* ]] || return 1
+    [[ "$output" != *"BREW_CALLED"* ]] || return 1
 }
 
 @test "E2: brew_install in dry-run includes the package name in output" {
@@ -35,7 +31,7 @@ setup() {
     export -f brew
 
     run brew_install visual-studio-code
-    [[ "$output" == *"visual-studio-code"* ]]
+    [[ "$output" == *"visual-studio-code"* ]] || return 1
 }
 
 # ── Group F: installXxx dry-run — representative functions ────────────────
@@ -46,22 +42,22 @@ setup() {
 
     # Call directly (not via `run`) so INSTALL_RESULTS is visible in this shell
     installBrew
-    [[ "${INSTALL_RESULTS[0]}" == "ok|Brew" ]]
+    [[ "${INSTALL_RESULTS[0]}" == "ok|Brew" ]] || return 1
 }
 
 @test "F2: installGit dry-run tracks 'ok' without prompting for user input" {
     installGit
-    [[ "${INSTALL_RESULTS[0]}" == "ok|Git" ]]
+    [[ "${INSTALL_RESULTS[0]}" == "ok|Git" ]] || return 1
 }
 
 @test "F3: installZsh dry-run tracks 'ok' without touching the filesystem" {
     installZsh
-    [[ "${INSTALL_RESULTS[0]}" == "ok|Zsh" ]]
+    [[ "${INSTALL_RESULTS[0]}" == "ok|Zsh" ]] || return 1
 }
 
 @test "F4: installAsdf dry-run tracks 'ok'" {
     installAsdf
-    [[ "${INSTALL_RESULTS[0]}" == "ok|ASDF" ]]
+    [[ "${INSTALL_RESULTS[0]}" == "ok|ASDF" ]] || return 1
 }
 
 @test "F6: installer and update counters succeed from zero under errexit" {
@@ -74,7 +70,7 @@ setup() {
         INSTALL_RESULTS=()
         for installer in installBrew installGit installZsh installAsdf updateNonBrew; do
             "$installer"
-            ((step > 0))
+            ((step > 0)) || exit 1
             step=0
         done
     ' _ "${REPO_ROOT}/main.sh"
@@ -82,180 +78,17 @@ setup() {
 }
 
 @test "F5: core command dry-run installs only base prerequisites" {
-    local log_dir
-    log_dir="$(mktemp -d)"
-    run env LOG_DIR="$log_dir" TERM=dumb bash "${REPO_ROOT}/main.sh" core --dry-run
-    rm -rf "$log_dir"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"Would install 4 component(s)"* ]]
-    [[ "$output" != *"Software:"* ]]
+    local args
+    for args in "core --dry-run" "--dry-run"; do
+        # shellcheck disable=SC2086  # Split into separate arguments.
+        run env TERM=dumb bash "${REPO_ROOT}/main.sh" $args < /dev/null
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"Would install 4 component(s)"* ]] || return 1
+        [[ "$output" == *"4 installed"* ]] || return 1
+    done
+    [ -z "$(ls -A "$HOME")" ]
 }
 
-
-# ── Group J: installGit — interactive input validation ────────────────────
-# These tests verify the non-dry-run path: empty inputs are rejected until
-# a non-empty value is provided (boucle while).
-# Note: `run` creates a subshell; we use a temp file as a call counter so
-# the stub can track invocations across the subshell boundary.
-
-@test "J1: installGit non-dry-run: rejects empty username, accepts second attempt" {
-    DRY_RUN=false
-    brew() { return 0; }; export -f brew
-    git()  { return 0; }; export -f git
-
-    # Use a temp file as counter (subshell-safe)
-    local counter_file
-    counter_file="$(mktemp)"
-    echo 0 > "$counter_file"
-    export counter_file
-
-    read() {
-        local varname="${@: -1}"
-        local n
-        n=$(cat "$counter_file")
-        (( n++ ))
-        echo "$n" > "$counter_file"
-        case $n in
-            1) printf -v "$varname" "" ;;           # USERNAME empty → retry
-            2) printf -v "$varname" "TestUser" ;;   # USERNAME valid
-            3) printf -v "$varname" "" ;;           # EMAIL empty → retry
-            4) printf -v "$varname" "test@example.com" ;;  # EMAIL valid
-        esac
-        return 0
-    }
-    export -f read
-
-    run installGit
-    rm -f "$counter_file"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"cannot be empty"* ]]
-    [[ "$output" == *"TestUser"* ]]
-}
-
-@test "J2: installGit non-dry-run: accepts valid username and email on first attempt" {
-    DRY_RUN=false
-    brew() { return 0; }; export -f brew
-    git()  { return 0; }; export -f git
-
-    local counter_file
-    counter_file="$(mktemp)"
-    echo 0 > "$counter_file"
-    export counter_file
-
-    read() {
-        local varname="${@: -1}"
-        local n
-        n=$(cat "$counter_file")
-        (( n++ ))
-        echo "$n" > "$counter_file"
-        case $n in
-            1) printf -v "$varname" "Alice" ;;
-            2) printf -v "$varname" "alice@example.com" ;;
-        esac
-        return 0
-    }
-    export -f read
-
-    run installGit
-    rm -f "$counter_file"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"Alice"* ]]
-    [[ "$output" != *"cannot be empty"* ]]
-}
-
-# ── Group K: installZsh — Oh My Zsh confirmation ─────────────────────────
-
-@test "K1: installZsh non-dry-run: skips rm -Rf when user answers N" {
-    DRY_RUN=false
-    local fake_home
-    fake_home="$(mktemp -d)"
-    mkdir -p "${fake_home}/.oh-my-zsh"
-
-    brew()  { return 0; }; export -f brew
-    sh()    { return 0; }; export -f sh
-    curl()  { return 0; }; export -f curl
-    git()   { return 0; }; export -f git
-    ln()    { return 0; }; export -f ln
-    cp()    { return 0; }; export -f cp
-
-    local fake_home_export="$fake_home"
-    export fake_home_export
-
-    read() {
-        local varname="${@: -1}"
-        printf -v "$varname" "N"
-        return 0
-    }
-    export -f read
-
-    run bash -c "
-        HOME=\"$fake_home_export\"
-        source '${REPO_ROOT}/main.sh'
-        DRY_RUN=false
-        INSTALL_RESULTS=()
-        numberStep=12
-        step=0
-        LOG_FILE=/dev/null
-        $(declare -f brew)
-        $(declare -f sh)
-        $(declare -f curl)
-        $(declare -f git)
-        $(declare -f ln)
-        $(declare -f cp)
-        $(declare -f read)
-        installZsh
-    "
-    [ "$status" -eq 0 ]
-    [ -d "${fake_home}/.oh-my-zsh" ]
-    [[ "$output" == *"Skipping Oh My Zsh removal"* ]]
-    rm -rf "$fake_home"
-}
-
-@test "K2: installZsh non-dry-run: removes ~/.oh-my-zsh when user answers y" {
-    DRY_RUN=false
-    local fake_home
-    fake_home="$(mktemp -d)"
-    mkdir -p "${fake_home}/.oh-my-zsh"
-
-    brew()  { return 0; }; export -f brew
-    sh()    { return 0; }; export -f sh
-    curl()  { return 0; }; export -f curl
-    git()   { return 0; }; export -f git
-    ln()    { return 0; }; export -f ln
-    cp()    { return 0; }; export -f cp
-
-    local fake_home_export="$fake_home"
-    export fake_home_export
-
-    read() {
-        local varname="${@: -1}"
-        printf -v "$varname" "y"
-        return 0
-    }
-    export -f read
-
-    run bash -c "
-        HOME=\"$fake_home_export\"
-        source '${REPO_ROOT}/main.sh'
-        DRY_RUN=false
-        INSTALL_RESULTS=()
-        numberStep=12
-        step=0
-        LOG_FILE=/dev/null
-        $(declare -f brew)
-        $(declare -f sh)
-        $(declare -f curl)
-        $(declare -f git)
-        $(declare -f ln)
-        $(declare -f cp)
-        $(declare -f read)
-        installZsh
-    "
-    [ "$status" -eq 0 ]
-    [ ! -d "${fake_home}/.oh-my-zsh" ]
-    [[ "$output" == *"Removed old Oh My Zsh"* ]]
-    rm -rf "$fake_home"
-}
 
 @test "U1: updateNonBrew dry-run does not invoke update commands" {
     git() { echo "GIT_CALLED"; return 1; }
@@ -266,6 +99,6 @@ setup() {
 
     run updateNonBrew
     [ "$status" -eq 0 ]
-    [[ "$output" == *"[DRY-RUN]"* ]]
-    [[ "$output" != *"_CALLED"* ]]
+    [[ "$output" == *"[DRY-RUN]"* ]] || return 1
+    [[ "$output" != *"_CALLED"* ]] || return 1
 }

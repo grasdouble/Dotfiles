@@ -3,7 +3,7 @@
 # Neovim maintenance lives with its other program-specific setup.
 source "${DOTFILE_PATH}/lib/programs/neovim/update.sh"
 # Update third-party tools and checkouts installed outside Homebrew.
-# Requires lib/utils/colors.sh, DOTFILE_PATH, DRY_RUN, and INSTALL_RESULTS.
+# Requires lib/utils/colors.sh, lib/install/zsh.sh, DOTFILE_PATH, DRY_RUN, and INSTALL_RESULTS.
 updateNonBrew() {
     ((step += 1))
     log_step "Update non-Homebrew tools"
@@ -84,8 +84,6 @@ updateNonBrew() {
         errors=1
     fi
 
-    local font_dir font_path font_url
-
     local npm_package
     if command -v npm >/dev/null 2>&1; then
         while IFS= read -r npm_package || [[ -n "$npm_package" ]]; do
@@ -100,16 +98,7 @@ updateNonBrew() {
     else
         log_info "npm is not installed — skipping global npm package updates."
     fi
-    font_dir="${HOME}/Library/Fonts"
-    font_path="${font_dir}/Droid Sans Mono for Powerline Nerd Font Complete.otf"
-    font_url="https://raw.githubusercontent.com/ryanoasis/nerd-fonts/master/patched-fonts/DroidSansMono/DroidSansMNerdFontMono-Regular.otf"
-    if mkdir -p "$font_dir" && curl -fsSLo "${font_path}.tmp" "$font_url" && mv "${font_path}.tmp" "$font_path"; then
-        log_success "Updated Nerd Font"
-    else
-        rm -f "${font_path}.tmp"
-        log_error "Could not update Nerd Font."
-        errors=1
-    fi
+    install_nerd_font || errors=1
 
     if [[ "$errors" -eq 0 ]]; then
         log_success "Non-Homebrew updates completed"

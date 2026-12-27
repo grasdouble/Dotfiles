@@ -23,8 +23,8 @@ BOOTSTRAP="${REPO_ROOT}/bootstrap.sh"
     rm -rf "$empty_path"
 
     # The script should mention git is required and exit non-zero
-    [[ "$output" == *"git is required"* ]]
-    [[ "$status" -ne 0 ]]
+    [[ "$output" == *"git is required"* ]] || return 1
+    [[ "$status" -ne 0 ]] || return 1
 }
 
 @test "I2: bootstrap.sh detects existing repo and runs git pull (no clone)" {
@@ -34,9 +34,6 @@ BOOTSTRAP="${REPO_ROOT}/bootstrap.sh"
     # Create a fake .git directory to simulate existing repo
     mkdir -p "${tmpdir}/.git"
 
-    # Stub git and bash so no real network calls happen
-    git_calls=""
-    bash_calls=""
 
     # Pipe empty stdin so the non-interactive path is taken (skips read prompt)
     run bash -c "
@@ -55,8 +52,8 @@ BOOTSTRAP="${REPO_ROOT}/bootstrap.sh"
     " < /dev/null 2>&1 || true
 
     # Should have called git pull, not git clone
-    [[ "$output" == *"pulling latest"* || "$output" == *"GIT:-C"* || "$output" == *"pull"* ]]
-    [[ "$output" != *"Cloning"* ]]
+    [[ "$output" == *"pulling latest"* || "$output" == *"GIT:-C"* || "$output" == *"pull"* ]] || return 1
+    [[ "$output" != *"Cloning"* ]] || return 1
 
     rm -rf "$tmpdir"
 }
@@ -71,13 +68,13 @@ BOOTSTRAP="${REPO_ROOT}/bootstrap.sh"
         git() { return 0; }
         bash() { return 0; }
         node() { return 0; }
-        npm() { echo 'NPM: \$*'; }
+        npm() { echo \"NPM: \$*\"; }
         export -f git bash node npm
         DEST='${tmpdir}'
         source '${BOOTSTRAP}'
     " < /dev/null 2>&1
 
-    [[ "$output" == *"NPM: ci"* ]]
+    [[ "$output" == *"NPM: ci"* ]] || return 1
     rm -rf "$tmpdir"
 }
 
@@ -89,8 +86,36 @@ BOOTSTRAP="${REPO_ROOT}/bootstrap.sh"
 
     run bash -c "cd '${tmpdir}' && printf '\\n' | bash '${BOOTSTRAP}'" 2>&1
 
-    [[ "$output" == *"Destination already exists"* ]]
+    [[ "$output" == *"Destination already exists"* ]] || return 1
     [ "$status" -ne 0 ]
     [ -f "${tmpdir}/Dotfiles/keep.txt" ]
     rm -rf "$tmpdir"
+}
+
+@test "a new destination is cloned from the public repository" {
+    run bash -c "
+        git() { echo \"GIT:\$*\"; }
+        bash() { echo \"BASH:\$*\"; }
+        export -f git bash
+        DEST='${BATS_TEST_TMPDIR}/new'
+        source '${BOOTSTRAP}'
+    " < /dev/null
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"GIT:clone https://github.com/grasdouble/Dotfiles.git ${BATS_TEST_TMPDIR}/new"* ]] || return 1
+    [[ "$output" == *"BASH:${BATS_TEST_TMPDIR}/new/main.sh core"* ]] || return 1
+}
+
+@test "a failed pull stops and never suggests discarding local changes" {
+    mkdir -p "${BATS_TEST_TMPDIR}/repo/.git"
+    run bash -c "
+        git() { return 1; }
+        bash() { echo BASH_CALLED; }
+        export -f git bash
+        DEST='${BATS_TEST_TMPDIR}/repo'
+        source '${BOOTSTRAP}'
+    " < /dev/null
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"git stash"* ]] || return 1
+    [[ "$output" != *"reset --hard"* ]] || return 1
+    [[ "$output" != *"BASH_CALLED"* ]] || return 1
 }

@@ -16,7 +16,7 @@ ALIASES="${REPO_ROOT}/config/zsh/zsh_aliases.zsh"
 @test "M1: brew alias is guarded by -x /opt/homebrew/bin/brew check" {
     run grep -n '\-x /opt/homebrew/bin/brew' "$POSTLOAD"
     [ "$status" -eq 0 ]
-    [[ "$output" == *"-x /opt/homebrew/bin/brew"* ]]
+    [[ "$output" == *"-x /opt/homebrew/bin/brew"* ]] || return 1
 }
 
 @test "M2: upbrew alias is guarded (not defined unconditionally)" {
@@ -44,9 +44,12 @@ ALIASES="${REPO_ROOT}/config/zsh/zsh_aliases.zsh"
 
 
 @test "M13: dotfiles alias dispatches commands through main.sh" {
-    run env DOTFILE_PATH="$REPO_ROOT" zsh -fc 'setopt aliases; source "$DOTFILE_PATH/config/zsh/zsh_aliases.zsh"; eval "dotfiles list --json"'
+    mkdir -p "${BATS_TEST_TMPDIR}/bin"
+    printf '#!/bin/sh\nexit 0\n' > "${BATS_TEST_TMPDIR}/bin/brew"
+    chmod +x "${BATS_TEST_TMPDIR}/bin/brew"
+    run env PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" DOTFILE_PATH="$REPO_ROOT" zsh -fc 'setopt aliases; source "$DOTFILE_PATH/config/zsh/zsh_aliases.zsh"; eval "dotfiles list --json"'
     [ "$status" -eq 0 ]
-    [[ "$output" == *'"id": "omp"'* ]]
+    [[ "$output" == *'"id": "omp"'* ]] || return 1
 }
 # ── Group M: zsh_preload.zsh structural checks ────────────────────────────
 
@@ -58,7 +61,7 @@ ALIASES="${REPO_ROOT}/config/zsh/zsh_aliases.zsh"
 @test "M6: k plugin is listed in plugins=() array in zsh_preload.zsh" {
     run grep -n '^plugins=(' "$PRELOAD"
     [ "$status" -eq 0 ]
-    [[ "$output" == *" k "* || "$output" == *"(k "* || "$output" == *" k)"* ]]
+    [[ "$output" == *" k "* || "$output" == *"(k "* || "$output" == *" k)"* ]] || return 1
 }
 
 # ── Group M: zsh_aliases.zsh structural checks ────────────────────────────────
@@ -71,7 +74,7 @@ ALIASES="${REPO_ROOT}/config/zsh/zsh_aliases.zsh"
 @test "M8: gpb alias points to git-clean-branches (not git-prune-branches)" {
     run grep -n "alias gpb=" "$ALIASES"
     [ "$status" -eq 0 ]
-    [[ "$output" == *"git-clean-branches"* ]]
+    [[ "$output" == *"git-clean-branches"* ]] || return 1
 }
 
 @test "M9: git_clean_branches function is defined in zsh_aliases.zsh" {

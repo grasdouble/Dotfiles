@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# shellcheck disable=SC2034  # Globals are used by the sourced modules.
 # update.bats — Tests for non-Homebrew update behavior.
 
 load 'test_helper'
@@ -42,10 +43,10 @@ teardown() {
     updateNonBrew
 
     [ "${INSTALL_RESULTS[0]}" = "ok|Non-Homebrew updates" ]
-    [[ "$(cat "${DOTFILE_PATH}/config/asdf/tool-versions")" == *$'nodejs 26.8.1'* ]]
-    [[ "$(cat "${DOTFILE_PATH}/config/asdf/tool-versions")" == *$'pnpm 12.6.0'* ]]
-    [[ "$(cat "${DOTFILE_PATH}/config/asdf/tool-versions")" == *$'java adoptopenjdk-11.0.27+6'* ]]
+    [[ "$(cat "${DOTFILE_PATH}/config/asdf/tool-versions")" == *$'nodejs 26.8.1'* ]] || return 1
+    [[ "$(cat "${DOTFILE_PATH}/config/asdf/tool-versions")" == *$'pnpm 12.6.0'* ]] || return 1
+    [[ "$(cat "${DOTFILE_PATH}/config/asdf/tool-versions")" == *$'java adoptopenjdk-11.0.27+6'* ]] || return 1
     [ "$(cat "${HOME}/npm-installs")" = "install --global neovim@latest" ]
     [ -f "${HOME}/Library/Fonts/Droid Sans Mono for Powerline Nerd Font Complete.otf" ]
-    [[ "$(cat "${HOME}/nvim-update-args")" == *"+Lazy! sync +MasonToolsUpdateSync +qa"* ]]
+    [[ "$(cat "${HOME}/nvim-update-args")" == *"+Lazy! sync +MasonToolsUpdateSync +qa"* ]] || return 1
 }

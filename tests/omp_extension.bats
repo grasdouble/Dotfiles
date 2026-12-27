@@ -31,7 +31,7 @@ teardown() {
 
     run "$REPO_ROOT/lib/programs/omp/scripts/link_extension.sh"
     [ "$status" -eq 0 ]
-    [[ "$output" == *"already linked"* ]]
+    [[ "$output" == *"already linked"* ]] || return 1
     [ "$system_prompt" -ef "$REPO_ROOT/config/omp/APPEND_SYSTEM.md" ]
 }
 
@@ -42,7 +42,7 @@ teardown() {
 
     run "$REPO_ROOT/lib/programs/omp/scripts/link_extension.sh"
     [ "$status" -ne 0 ]
-    [[ "$output" == *"leaving it untouched"* ]]
+    [[ "$output" == *"leaving it untouched"* ]] || return 1
     [ "$(<"$target")" = "local extension" ]
 }
 @test "does not replace an existing OMP system prompt" {
@@ -51,7 +51,7 @@ teardown() {
 
     run "$REPO_ROOT/lib/programs/omp/scripts/link_extension.sh"
     [ "$status" -ne 0 ]
-    [[ "$output" == *"leaving it untouched"* ]]
+    [[ "$output" == *"leaving it untouched"* ]] || return 1
     [ "$(<"$target")" = "local system prompt" ]
 }
 

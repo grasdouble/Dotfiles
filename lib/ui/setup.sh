@@ -13,12 +13,10 @@ print_banner() {
     echo "  ╚═════╝  ╚═════╝    ╚═╝   ╚═╝     ╚═╝╚══════╝╚══════╝╚══════╝"
     echo -e "${RESET}"
     echo -e "  ${BOLD}macOS Developer Environment Setup${RESET}  ${DIM}v${DOTFILES_VERSION} — by Noofreuuuh${RESET}"
-    echo -e "  ${DIM}https://github.com/noofreuuuh/Dotfiles${RESET}"
+    echo -e "  ${DIM}https://github.com/grasdouble/Dotfiles${RESET}"
     if [[ "$DRY_RUN" == true ]]; then
         echo -e "\n  ${YELLOW}${BOLD}DRY-RUN MODE — nothing will be installed${RESET}"
     fi
-    echo ""
-    echo -e "  ${DIM}Use ↑↓ to navigate, SPACE to toggle, ENTER to confirm, a/n to (de)select all${RESET}"
     echo ""
 }
 
@@ -86,7 +84,8 @@ print_summary() {
     echo ""
 
     local ok_count=0 skip_count=0 error_count=0
-    for entry in "${INSTALL_RESULTS[@]}"; do
+    # Bash 3.2 treats an empty array as unset under `set -u`.
+    for entry in ${INSTALL_RESULTS[@]+"${INSTALL_RESULTS[@]}"}; do
         local status="${entry%%|*}"
         local name="${entry##*|}"
         case "$status" in
@@ -98,7 +97,7 @@ print_summary() {
 
     echo ""
     echo -e "  ${GREEN}${ok_count} installed${RESET}  ${DIM}${skip_count} skipped${RESET}  ${RED}${error_count} failed${RESET}"
-    echo -e "  ${DIM}Full log: ${LOG_FILE}${RESET}"
+    [[ "$LOG_FILE" == /dev/null ]] || echo -e "  ${DIM}Full log: ${LOG_FILE}${RESET}"
     echo -e "${CYAN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
 }
 

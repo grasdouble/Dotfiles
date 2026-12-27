@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2034,SC2154  # Globals are shared with main.sh and its modules.
 
 # ============================================================================
 # COLORS
@@ -15,7 +16,7 @@ RESET='\033[0m'
 # ============================================================================
 # LOG FILE SETUP  (LOG_FILE is overridden in main() before any logging)
 # ============================================================================
-LOG_DIR="${HOME}/.dotfiles-logs"
+LOG_DIR="${LOG_DIR:-${HOME}/.dotfiles-logs}"
 LOG_FILE="/dev/null"
 
 # ============================================================================
@@ -32,6 +33,12 @@ log_step()    {
     print_progress
 }
 
+# Runs a command, appends its output to the log, and returns the command's status.
+run_logged() {
+    "$@" 2>&1 | tee -a "$LOG_FILE"
+    return "${PIPESTATUS[0]}"
+}
+
 # ============================================================================
 # PROGRESS BAR
 # ============================================================================
@@ -39,7 +46,7 @@ print_progress() {
     [[ $numberStep -eq 0 ]] && return
     local filled=$(( step * 30 / numberStep ))
     local empty=$(( 30 - filled ))
-    local bar=""
+    local bar="" i
     for ((i=0; i<filled; i++)); do bar+="█"; done
     for ((i=0; i<empty; i++));  do bar+="░"; done
     echo -e "  ${CYAN}[${bar}]${RESET} ${BOLD}${step}/${numberStep}${RESET}"
@@ -57,12 +64,16 @@ track_result() {
 }
 
 # ============================================================================
-# BREW WRAPPER (dry-run aware)
+# BREW WRAPPER (dry-run aware, skips an installed formula)
 # ============================================================================
 brew_install() {
+    local formula="$1"
     if [[ "$DRY_RUN" == true ]]; then
-        log_dry "brew install $*"
-    else
-        brew install "$@"
+        log_dry "brew install ${formula}"
+    elif brew list --formula "$formula" &>/dev/null; then
+        log_skip "$formula"
+    elif ! brew install "$formula"; then
+        log_error "brew install ${formula} failed."
+        return 1
     fi
 }

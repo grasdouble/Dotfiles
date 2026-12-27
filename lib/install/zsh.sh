@@ -1,5 +1,147 @@
+# shellcheck shell=bash
 # Zsh, Oh My Zsh, plugins, and shell configuration installation.
-# Requires lib/utils/colors.sh and initialized install globals.
+# Requires lib/utils/colors.sh, lib/utils/link_config.sh, and initialized install globals.
+
+# Installs Oh My Zsh. An existing directory is replaced only on confirmation,
+# after the installer is downloaded, and is restored if the installer fails.
+install_oh_my_zsh() {
+    local omz_dir="${HOME}/.oh-my-zsh" backup="" installer answer="" keep_zshrc=no
+    if [[ -d "$omz_dir" ]]; then
+        log_warning "An existing Oh My Zsh installation was found at ${omz_dir}."
+        read -r -p "  Reinstall it? The current directory, including customizations, is moved to a backup. [y/N] " answer
+        if [[ ! "$answer" =~ ^[Yy]$ ]]; then
+            log_info "Keeping existing Oh My Zsh installation."
+            return 0
+        fi
+    fi
+
+    log_info "Installing Oh My Zsh..."
+    if ! installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"; then
+        log_error "Failed to download the Oh My Zsh installer."
+        return 1
+    fi
+    if [[ -d "$omz_dir" ]]; then
+        backup="$(backup_path_for "$omz_dir")"
+        if ! mv "$omz_dir" "$backup"; then
+            log_error "Could not back up ${omz_dir}; leaving it untouched."
+            return 1
+        fi
+        log_info "Previous Oh My Zsh kept at ${backup}"
+    fi
+    [[ -e "${HOME}/.zshrc" || -L "${HOME}/.zshrc" ]] && keep_zshrc=yes
+    if ! ZSH="$omz_dir" KEEP_ZSHRC="$keep_zshrc" sh -c "$installer" "" --unattended; then
+        log_error "Oh My Zsh installation failed."
+        if [[ -n "$backup" ]]; then
+            rm -rf "$omz_dir"
+            mv "$backup" "$omz_dir" && log_info "Restored the previous Oh My Zsh installation."
+        fi
+        return 1
+    fi
+}
+
+# Injects two blocks into ~/.zshrc, skipping those already present:
+#   1. before Oh My Zsh loads: export DOTFILE_PATH + source preload (theme, plugins)
+#   2. at the end of the file: source postload (PATH, aliases, tools)
+# When ~/.zshrc does not load Oh My Zsh, block 1 also loads it.
+configure_zshrc() {
+    local zshrc="${HOME}/.zshrc" rule="# ============================================================"
+    local omz_load="^([^#]*[[:space:];&])?(source|\\.)[[:space:]]+[\"']?[^[:space:]\"']*oh-my-zsh\\.sh"
+    local pre_block post_block anchor="" has_pre=false has_post=false updated backup=""
+
+    if [[ -e "$zshrc" ]]; then
+        grep -q 'zsh_preload\.zsh' "$zshrc" && has_pre=true
+        grep -q 'zsh_postload\.zsh' "$zshrc" && has_post=true
+        if [[ "$has_pre" == true && "$has_post" == true ]]; then
+            log_info "Dotfiles blocks already present in ${zshrc} — skipping"
+            return 0
+        fi
+        backup="$(backup_path_for "$zshrc")"
+        if ! cp -p "$zshrc" "$backup"; then
+            log_error "Could not back up ${zshrc}; leaving it untouched."
+            return 1
+        fi
+    elif ! : > "$zshrc"; then
+        log_error "Could not create ${zshrc}."
+        return 1
+    fi
+
+    pre_block="
+${rule}
+# dotfiles — pre-omz config
+${rule}
+export DOTFILE_PATH=\"${DOTFILE_PATH}\"
+[[ -r \"\${DOTFILE_PATH}/config/zsh/zsh_preload.zsh\" ]] && source \"\${DOTFILE_PATH}/config/zsh/zsh_preload.zsh\"
+${rule}"
+    post_block="
+${rule}
+# dotfiles — post-omz config
+${rule}
+[[ -r \"\${DOTFILE_PATH}/config/zsh/zsh_postload.zsh\" ]] && source \"\${DOTFILE_PATH}/config/zsh/zsh_postload.zsh\"
+${rule}"
+    if grep -Eq "$omz_load" "$zshrc"; then
+        anchor="$omz_load"
+    else
+        pre_block+="
+export ZSH=\"\$HOME/.oh-my-zsh\"
+source \"\$ZSH/oh-my-zsh.sh\""
+        [[ "$has_post" == true ]] && anchor='zsh_postload\.zsh'
+    fi
+
+    # Write through the original path so that a symlinked ~/.zshrc stays a symlink.
+    if updated="$(mktemp)" \
+        && HAS_PRE="$has_pre" HAS_POST="$has_post" ANCHOR="$anchor" \
+            PRE_BLOCK="$pre_block" POST_BLOCK="$post_block" awk '
+            BEGIN { pending = ENVIRON["HAS_PRE"] != "true"; anchor = ENVIRON["ANCHOR"] }
+            pending && anchor != "" && $0 ~ anchor { print ENVIRON["PRE_BLOCK"]; pending = 0 }
+            { print }
+            END {
+                if (pending) print ENVIRON["PRE_BLOCK"]
+                if (ENVIRON["HAS_POST"] != "true") print ENVIRON["POST_BLOCK"]
+            }' "$zshrc" > "$updated" \
+        && cat "$updated" > "$zshrc"; then
+        rm -f "$updated"
+        log_info "Added dotfiles blocks to ${zshrc}${backup:+ (previous version kept at ${backup})}"
+        return 0
+    fi
+    rm -f "$updated"
+    log_error "Could not update ${zshrc}.${backup:+ The previous version is at ${backup}.}"
+    return 1
+}
+
+install_zsh_plugins() {
+    local custom_dir="${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}" entry repo destination errors=0
+    local -a plugin_repos=(
+        "https://github.com/zsh-users/zsh-syntax-highlighting.git|${custom_dir}/plugins/zsh-syntax-highlighting"
+        "https://github.com/zsh-users/zsh-autosuggestions|${custom_dir}/plugins/zsh-autosuggestions"
+        "https://github.com/supercrabtree/k|${custom_dir}/plugins/k"
+        "https://github.com/romkatv/powerlevel10k.git|${custom_dir}/themes/powerlevel10k"
+    )
+    for entry in "${plugin_repos[@]}"; do
+        repo="${entry%%|*}"
+        destination="${entry#*|}"
+        if [[ -d "$destination" ]]; then
+            log_info "Already present — skipping ${destination}"
+        elif ! git clone --depth=1 "$repo" "$destination"; then
+            log_error "Failed to clone ${repo}"
+            errors=1
+        fi
+    done
+    return "$errors"
+}
+
+# Downloads the latest Nerd Font; a failed download leaves the current one in place.
+install_nerd_font() {
+    local font_dir="${HOME}/Library/Fonts" font_path
+    local font_url="https://raw.githubusercontent.com/ryanoasis/nerd-fonts/master/patched-fonts/DroidSansMono/DroidSansMNerdFontMono-Regular.otf"
+    font_path="${font_dir}/Droid Sans Mono for Powerline Nerd Font Complete.otf"
+    if mkdir -p "$font_dir" && curl -fsSLo "${font_path}.tmp" "$font_url" && mv "${font_path}.tmp" "$font_path"; then
+        log_success "Nerd Font installed"
+    else
+        rm -f "${font_path}.tmp"
+        log_error "Could not install the Nerd Font."
+        return 1
+    fi
+}
 
 installZsh() {
     ((step += 1))
@@ -8,117 +150,46 @@ installZsh() {
         log_dry "Install Zsh, Oh My Zsh, p10k, plugins, Nerd Font, symlinks + inject dotfiles into ~/.zshrc"
         track_result "Zsh" "ok"; return
     fi
-    local install_omz=true
+    local errors=0
 
-    local cache_file
-    for cache_file in "$HOME"/.cache/p10k-instant-prompt-*; do
-        [[ -e "$cache_file" ]] && rm -f "$cache_file"
-    done
-    if [[ -d "${HOME}/.oh-my-zsh" ]]; then
-        log_warning "An existing Oh My Zsh installation was found at ${HOME}/.oh-my-zsh."
-        read -p "  Remove it and reinstall? This will delete any customizations inside ~/.oh-my-zsh. [y/N] " _omz_confirm
-        if [[ "$_omz_confirm" =~ ^[Yy]$ ]]; then
-            rm -Rf "${HOME}/.oh-my-zsh"
-            log_info "Removed old Oh My Zsh"
-        else
-            install_omz=false
-            log_info "Keeping existing Oh My Zsh installation."
-        fi
-    fi
+    rm -f "$HOME"/.cache/p10k-instant-prompt-*
 
     log_info "Installing Zsh..."
-    if brew list zsh &>/dev/null; then brew reinstall zsh; else brew_install zsh; fi
+    brew_install zsh || errors=1
 
-    if [[ "$install_omz" == true ]]; then
-        log_info "Installing Oh My Zsh..."
-        local omz_installer
-        omz_installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" || {
-            log_error "Failed to download the Oh My Zsh installer."
-            track_result "Zsh" "error"
-            return 1
-        }
-        if ! sh -c "$omz_installer" "" --unattended; then
-            log_error "Oh My Zsh installation failed."
-            track_result "Zsh" "error"
-            return 1
-        fi
+    # Without Oh My Zsh, the remaining steps would leave a broken shell config.
+    if ! install_oh_my_zsh; then
+        track_result "Zsh" "error"
+        return 1
     fi
 
-    log_info "Linking p10k config..."
-    [ -L "${HOME}/.p10k.zsh" ] && rm "${HOME}/.p10k.zsh"
-    ln -s "${DOTFILE_PATH}/config/zsh/p10k.zsh" "${HOME}/.p10k.zsh"
-
-    # Inject our config blocks into the OMZ-generated ~/.zshrc.
-    # Block 1 — before `source $ZSH/oh-my-zsh.sh`:
-    #   export DOTFILE_PATH + source preload (theme, plugins — must precede OMZ load)
-    # Block 2 — at end of file:
-    #   source postload (PATH, aliases, tools — after OMZ + third-party appends)
-    # Idempotent: skip injection if already present.
-    if ! grep -q 'zsh_preload\.zsh' "${HOME}/.zshrc"; then
-        sed -i.bak \
-            -e '/^source \$ZSH\/oh-my-zsh\.sh/i\
-\
-# ============================================================\
-# dotfiles — pre-omz config\
-# ============================================================\
-export DOTFILE_PATH="'"${DOTFILE_PATH}"'"\
-[[ -r "${DOTFILE_PATH}/config/zsh/zsh_preload.zsh" ]] \&\& source "${DOTFILE_PATH}/config/zsh/zsh_preload.zsh"\
-# ============================================================' \
-            "${HOME}/.zshrc"
-        rm -f "${HOME}/.zshrc.bak"
-        log_info "Injected pre-omz dotfiles block into ~/.zshrc"
-    else
-        log_info "pre-omz dotfiles block already present in ~/.zshrc — skipping"
-    fi
-
-    if ! grep -q 'zsh_postload\.zsh' "${HOME}/.zshrc"; then
-        printf '\n# ============================================================\n# dotfiles — post-omz config\n# ============================================================\n[[ -r "${DOTFILE_PATH}/config/zsh/zsh_postload.zsh" ]] && source "${DOTFILE_PATH}/config/zsh/zsh_postload.zsh"\n# ============================================================\n' \
-            >> "${HOME}/.zshrc"
-        log_info "Appended post-omz dotfiles block to end of ~/.zshrc"
-    else
-        log_info "post-omz dotfiles block already present in ~/.zshrc — skipping"
-    fi
+    link_config "${DOTFILE_PATH}/config/zsh/p10k.zsh" "${HOME}/.p10k.zsh" || errors=1
+    configure_zshrc || errors=1
 
     # Copy custom config template once — never overwritten on reinstall
-    if [ ! -f "${HOME}/.zsh_custom.zsh" ]; then
-        cp "${DOTFILE_PATH}/config/zsh/zsh_custom.zsh" "${HOME}/.zsh_custom.zsh"
-        log_info "Created ~/.zsh_custom.zsh (personal overrides — edit freely)"
+    if [[ -f "${HOME}/.zsh_custom.zsh" ]]; then
+        log_info "${HOME}/.zsh_custom.zsh already exists — skipping copy"
+    elif cp "${DOTFILE_PATH}/config/zsh/zsh_custom.zsh" "${HOME}/.zsh_custom.zsh"; then
+        log_info "Created ${HOME}/.zsh_custom.zsh (personal overrides — edit freely)"
     else
-        log_info "~/.zsh_custom.zsh already exists — skipping copy"
+        log_error "Could not create ${HOME}/.zsh_custom.zsh."
+        errors=1
     fi
 
     log_info "Installing Zsh plugins..."
-    local custom_dir="${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}"
-    local -a plugin_repos=(
-        "https://github.com/zsh-users/zsh-syntax-highlighting.git|${custom_dir}/plugins/zsh-syntax-highlighting"
-        "https://github.com/zsh-users/zsh-autosuggestions|${custom_dir}/plugins/zsh-autosuggestions"
-        "https://github.com/supercrabtree/k|${custom_dir}/plugins/k"
-        "https://github.com/romkatv/powerlevel10k.git|${custom_dir}/themes/powerlevel10k"
-    )
-    local entry repo destination
-    for entry in "${plugin_repos[@]}"; do
-        repo="${entry%%|*}"
-        destination="${entry#*|}"
-        if [[ -d "$destination" ]]; then
-            log_info "Already present — skipping ${destination}"
-        elif [[ "$repo" == *powerlevel10k.git ]]; then
-            if ! git clone --depth=1 "$repo" "$destination"; then
-                log_error "Failed to clone ${repo}"
-                track_result "Zsh" "error"
-                return 1
-            fi
-        elif ! git clone "$repo" "$destination"; then
-            log_error "Failed to clone ${repo}"
-            track_result "Zsh" "error"
-            return 1
-        fi
-    done
-    [ "$(uname -s)" == "Darwin" ] && brew_install coreutils
+    install_zsh_plugins || errors=1
+    if [[ "$(uname -s)" == Darwin ]]; then
+        brew_install coreutils || errors=1
+    fi
 
     log_info "Installing Nerd Font..."
-    ( cd "${HOME}/Library/Fonts" && curl -fLo "Droid Sans Mono for Powerline Nerd Font Complete.otf" \
-        https://raw.githubusercontent.com/ryanoasis/nerd-fonts/master/patched-fonts/DroidSansMono/DroidSansMNerdFontMono-Regular.otf )
+    install_nerd_font || errors=1
 
+    if [[ "$errors" -ne 0 ]]; then
+        log_error "Zsh setup finished with errors"
+        track_result "Zsh" "error"
+        return 1
+    fi
     log_success "Zsh + Oh My Zsh + PowerLevel10k installed"
     track_result "Zsh" "ok"
 }

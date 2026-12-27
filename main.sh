@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2034  # Globals are used by the sourced modules.
 
 # ============================================================================
 # Dotfiles CLI
@@ -44,6 +45,7 @@ DOTFILES_VERSION="$(git -C "$DOTFILE_PATH" describe --tags --always --abbrev=7 2
 # ============================================================================
 _lib="${DOTFILE_PATH}/lib"
 source "${_lib}/utils/colors.sh"
+source "${_lib}/utils/link_config.sh"
 source "${_lib}/ui/setup.sh"
 source "${_lib}/doctor.sh"
 source "${_lib}/install/brew.sh"
@@ -51,7 +53,6 @@ source "${_lib}/install/git.sh"
 source "${_lib}/install/zsh.sh"
 source "${_lib}/install/asdf.sh"
 source "${_lib}/update.sh"
-source "${_lib}/ui/prompt_for_multiselect.sh"
 source "${_lib}/install/core_setup.sh"
 
 # ============================================================================
@@ -73,12 +74,15 @@ main() {
         return $?
     fi
 
-    # Initialize log file
-    mkdir -p "$LOG_DIR"
-    LOG_FILE="${LOG_DIR}/install-$(date '+%Y-%m-%d_%H-%M-%S').log"
+    # Previews are not logged.
+    if [[ "$DRY_RUN" != true ]]; then
+        mkdir -p "$LOG_DIR"
+        LOG_FILE="${LOG_DIR}/install-$(date '+%Y-%m-%d_%H-%M-%S').log"
+    fi
 
     clear
     print_banner
+    activate_homebrew
     check_prerequisites
 
     # Update non-Homebrew tools without showing the installer menu.

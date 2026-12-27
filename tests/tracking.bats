@@ -1,4 +1,5 @@
 #!/usr/bin/env bats
+# shellcheck disable=SC2034  # Globals are used by the sourced modules.
 # tracking.bats — Tests for track_result(), print_summary(), print_progress()
 # Groups C and D
 
@@ -16,9 +17,9 @@ setup() {
     track_result "Brew" "ok"
     track_result "Git" "skip"
     track_result "Zsh" "error"
-    [[ "${INSTALL_RESULTS[0]}" == "ok|Brew"    ]]
-    [[ "${INSTALL_RESULTS[1]}" == "skip|Git"   ]]
-    [[ "${INSTALL_RESULTS[2]}" == "error|Zsh"  ]]
+    [[ "${INSTALL_RESULTS[0]}" == "ok|Brew"    ]] || return 1
+    [[ "${INSTALL_RESULTS[1]}" == "skip|Git"   ]] || return 1
+    [[ "${INSTALL_RESULTS[2]}" == "error|Zsh"  ]] || return 1
 }
 
 @test "C2: print_summary counts ok/skip/error correctly" {
@@ -30,9 +31,15 @@ setup() {
     run print_summary
     [ "$status" -eq 0 ]
     # Expect counts in the output line
-    [[ "$output" == *"2 installed"* ]]
-    [[ "$output" == *"1 skipped"*   ]]
-    [[ "$output" == *"1 failed"*    ]]
+    [[ "$output" == *"2 installed"* ]] || return 1
+    [[ "$output" == *"1 skipped"*   ]] || return 1
+    [[ "$output" == *"1 failed"*    ]] || return 1
+}
+
+@test "C3: print_summary handles no results under set -u" {
+    run /bin/bash -uc 'source "$1"; print_summary; echo reached' _ "${REPO_ROOT}/main.sh"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"reached"* ]] || return 1
 }
 
 # ── Group D: print_progress ────────────────────────────────────────────────
@@ -42,8 +49,8 @@ setup() {
     step=5
     run print_progress
     [ "$status" -eq 0 ]
-    [[ "$output" == *"█"* ]]
-    [[ "$output" == *"5/10"* ]]
+    [[ "$output" == *"█"* ]] || return 1
+    [[ "$output" == *"5/10"* ]] || return 1
 }
 
 @test "D2: print_progress outputs full bar when step == numberStep" {
@@ -52,8 +59,8 @@ setup() {
     run print_progress
     [ "$status" -eq 0 ]
     # 30 filled blocks, 0 empty — no '░' in output
-    [[ "$output" != *"░"* ]]
-    [[ "$output" == *"4/4"* ]]
+    [[ "$output" != *"░"* ]] || return 1
+    [[ "$output" == *"4/4"* ]] || return 1
 }
 
 @test "D3: print_progress exits early when numberStep is 0" {

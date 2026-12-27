@@ -1,78 +1,73 @@
+# shellcheck shell=bash
 # ASDF installation, plugins, and runtime setup.
-# Requires lib/utils/colors.sh and initialized install globals.
+# Requires lib/utils/colors.sh, lib/utils/link_config.sh, and initialized install globals.
+
+# asdf_plugin_add <plugin>
+asdf_plugin_add() {
+    local plugin="$1" url="" installed
+    installed="$(asdf plugin list 2>/dev/null)"
+    if grep -qx "$plugin" <<< "$installed"; then
+        log_skip "asdf plugin ${plugin}"
+        return 0
+    fi
+    # Other plugins resolve through the asdf plugin registry.
+    case "$plugin" in
+        nodejs) url="https://github.com/asdf-vm/asdf-nodejs.git" ;;
+        pnpm)   url="https://github.com/jonathanmorley/asdf-pnpm.git" ;;
+        java)   url="https://github.com/halcyon/asdf-java.git" ;;
+    esac
+    log_info "Adding ${plugin} plugin..."
+    if ! run_logged asdf plugin add "$plugin" ${url:+"$url"}; then
+        log_error "Could not add the asdf ${plugin} plugin."
+        return 1
+    fi
+}
 
 installAsdf() {
     ((step += 1))
     log_step "Install ASDF"
     if [[ "$DRY_RUN" == true ]]; then
-        log_dry "brew install asdf + plugins: nodejs, pnpm, python, java"
+        log_dry "brew install asdf + the plugins and versions pinned in config/asdf/tool-versions + python plugin"
         track_result "ASDF" "ok"; return
     fi
-    if brew list asdf &>/dev/null; then brew reinstall asdf; else brew_install asdf; fi
+    if ! brew_install asdf; then
+        log_error "ASDF installation failed"
+        track_result "ASDF" "error"
+        return 1
+    fi
 
-    log_info "Linking ~/.tool-versions..."
-    [ -L "${HOME}/.tool-versions" ] && rm "${HOME}/.tool-versions"
-    ln -s "${DOTFILE_PATH}/config/asdf/tool-versions" "${HOME}/.tool-versions"
+    local tool_versions="${DOTFILE_PATH}/config/asdf/tool-versions" plugin version errors=0
+    link_config "$tool_versions" "${HOME}/.tool-versions" || errors=1
 
     # Only needed during `asdf install nodejs` — not a persistent shell variable
     export ASDF_NPM_DEFAULT_PACKAGES_FILE="${DOTFILE_PATH}/config/asdf/default-npm-packages"
 
-    log_info "Adding ASDF plugins (Node, pnpm, Python, Java)..."
-
-    _asdf_plugin_add() {
-        local plugin="$1"; shift
-        if zsh -c "asdf plugin list" 2>/dev/null | grep -q "^${plugin}$"; then
-            log_skip "asdf plugin ${plugin}"
-        else
-            log_info "Adding ${plugin} plugin..."
-            if ! zsh -c "asdf plugin add ${plugin} $*" 2>&1 | tee -a "$LOG_FILE"; then
-                log_warning "asdf plugin add ${plugin} failed — continuing"
-            fi
+    # Pins are read-only here; only `main.sh --update` changes them.
+    # Descriptor 3 keeps the loop input away from the commands it runs.
+    while read -r plugin version _ <&3 || [[ -n "$plugin" ]]; do
+        [[ -z "$plugin" || "$plugin" == \#* ]] && continue
+        # The yarn plugin verifies its download with gpg, which macOS does not ship.
+        if [[ "$plugin" == yarn ]] && ! command -v gpg &>/dev/null; then
+            brew_install gnupg || errors=1
         fi
-    }
-
-    _asdf_install() {
-        local plugin="$1"; local version="$2"
+        if ! asdf_plugin_add "$plugin"; then
+            errors=1
+            continue
+        fi
         log_info "Installing ${plugin} ${version}..."
-        if ! zsh -c "asdf install ${plugin} ${version}" 2>&1 | tee -a "$LOG_FILE"; then
-            log_warning "asdf install ${plugin} ${version} failed — continuing"
+        if ! run_logged asdf install "$plugin" "$version"; then
+            log_error "Could not install ${plugin} ${version}."
+            errors=1
         fi
-    }
+    done 3< "$tool_versions"
 
-    _asdf_plugin_add nodejs "https://github.com/asdf-vm/asdf-nodejs.git"
-    _asdf_install nodejs latest
+    # No Python version is pinned; set one per project in .tool-versions.
+    asdf_plugin_add python || errors=1
 
-    _asdf_plugin_add pnpm "https://github.com/jonathanmorley/asdf-pnpm.git"
-    _asdf_install pnpm latest
-
-    _asdf_plugin_add python
-    # Note: no specific version installed for python; set per-project via .tool-versions
-
-    _asdf_plugin_add java "https://github.com/halcyon/asdf-java.git"
-    _asdf_install java adoptopenjdk-11.0.27+6
-
-    # Update config/asdf/tool-versions with the actually installed versions.
-    # Uses `asdf list <plugin> | sort -V | tail -1` — reliable regardless of `asdf current` bugs.
-    log_info "Updating config/asdf/tool-versions with installed versions..."
-    _update_tool_versions() {
-        local plugin="$1"
-        local version
-        version=$(zsh -c "asdf list ${plugin} 2>/dev/null | tr -d ' *' | sort -V | tail -1")
-        if [[ -n "$version" ]]; then
-            if grep -q "^${plugin} " "${DOTFILE_PATH}/config/asdf/tool-versions"; then
-                sed -i.bak "s|^${plugin} .*|${plugin} ${version}|" "${DOTFILE_PATH}/config/asdf/tool-versions"
-                rm -f "${DOTFILE_PATH}/config/asdf/tool-versions.bak"
-            else
-                echo "${plugin} ${version}" >> "${DOTFILE_PATH}/config/asdf/tool-versions"
-            fi
-            log_info "  ${plugin} → ${version}"
-        else
-            log_warning "  could not resolve installed version for ${plugin} — skipping"
-        fi
-    }
-    _update_tool_versions nodejs
-    _update_tool_versions pnpm
-
-    log_success "ASDF and plugins installed"
+    if [[ "$errors" -ne 0 ]]; then
+        track_result "ASDF" "error"
+        return 1
+    fi
+    log_success "ASDF, plugins, and pinned runtimes installed"
     track_result "ASDF" "ok"
 }

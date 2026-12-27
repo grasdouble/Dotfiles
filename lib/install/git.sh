@@ -1,35 +1,45 @@
+# shellcheck shell=bash
 # Git installation and global identity setup.
 # Requires lib/utils/colors.sh and initialized install globals.
+
+# ensure_git_identity <config key> <prompt label>
+# Keeps an existing global value and prompts only when it is missing.
+ensure_git_identity() {
+    local key="$1" label="$2" value
+    value="$(git config --global --includes --get "$key")"
+    if [[ -n "$value" ]]; then
+        log_info "Keeping existing Git ${key}: ${value}"
+        return 0
+    fi
+    while [[ -z "$value" ]]; do
+        if ! read -r -p "  ${label}: " value && [[ -z "$value" ]]; then
+            echo ""
+            log_error "No input for Git ${key}. Set it with: git config --global ${key} <value>"
+            return 1
+        fi
+        [[ -n "$value" ]] || echo -e "  ${YELLOW}[WARN]${RESET}  ${label} cannot be empty."
+    done
+    if ! git config --global "$key" "$value"; then
+        log_error "Could not save Git ${key}."
+        return 1
+    fi
+    log_success "Git ${key} set to ${value}"
+}
 
 installGit() {
     ((step += 1))
     log_step "Install Git"
     if [[ "$DRY_RUN" == true ]]; then
-        log_dry "brew install git && git config --global user.name/email"
+        log_dry "brew install git && set missing git config --global user.name/email"
         track_result "Git" "ok"; return
     fi
-    brew_install git
-    if command -v git &>/dev/null; then
-        log_success "Git installed"
+    if brew_install git \
+        && ensure_git_identity user.name "Git username" \
+        && ensure_git_identity user.email "Git email"; then
         track_result "Git" "ok"
     else
-        log_error "Git installation failed"
+        log_error "Git setup failed"
         track_result "Git" "error"
-        return
+        return 1
     fi
-    echo ""
-    local USERNAME=""
-    while [[ -z "$USERNAME" ]]; do
-        read -p "  Git username: " USERNAME
-        [[ -z "$USERNAME" ]] && echo -e "  ${YELLOW}[WARN]${RESET}  Username cannot be empty."
-    done
-    git config --global user.name "$USERNAME"
-
-    local EMAIL=""
-    while [[ -z "$EMAIL" ]]; do
-        read -p "  Git email:    " EMAIL
-        [[ -z "$EMAIL" ]] && echo -e "  ${YELLOW}[WARN]${RESET}  Email cannot be empty."
-    done
-    git config --global user.email "$EMAIL"
-    log_success "Git configured for $USERNAME <$EMAIL>"
 }
