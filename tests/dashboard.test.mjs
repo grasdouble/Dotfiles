@@ -5,6 +5,7 @@ import test from 'node:test';
 import { render } from 'ink';
 import React from 'react';
 import Dashboard from '../bin/ui/dashboard.mjs';
+import { createState, showResults } from '../bin/ui/state.mjs';
 import { manifest } from '../lib/programs/manager.mjs';
 
 const ENTER = '\r';
@@ -12,7 +13,7 @@ const DOWN = '\u001b[B';
 const PAGE_DOWN = '\u001b[6~';
 const CTRL_C = '\u0003';
 
-function inventoryOf({ installed = [], formulae = [], staleApps = {} } = {}) {
+function inventoryOf({ installed = [], formulae = [], staleApps = {}, appdirError = null } = {}) {
   return {
     programs: manifest.programs.map((program) => ({
       ...program,
@@ -23,10 +24,13 @@ function inventoryOf({ installed = [], formulae = [], staleApps = {} } = {}) {
     })),
     installedFormulae: new Map(formulae.map((name) => [name, '1.0'])),
     errors: [],
+    appdirError,
   };
 }
 
-async function openDashboard(t, { columns = 120, rows = 40, inventory = {}, onExecute, buffered = [] } = {}) {
+async function openDashboard(t, {
+  columns = 120, rows = 40, inventory = {}, initialState = createState({ showDetails: true }), onLoad = async () => {},
+} = {}) {
   const stdin = Object.assign(new PassThrough(), {
     isTTY: true, setRawMode() {}, ref() {}, unref() {},
   });
@@ -35,16 +39,15 @@ async function openDashboard(t, { columns = 120, rows = 40, inventory = {}, onEx
   stdout.on('data', (data) => { frame = data.toString().replace(/\u001b\[[0-9;?]*[A-Za-z]/g, ''); });
   const executed = [];
   let exits = 0;
+  let loads = 0;
   const app = render(React.createElement(Dashboard, {
+    initialState,
     onExit: () => { exits += 1; },
-    drainInput: () => buffered.shift() ?? '',
-    manager: {
-      getInventory: () => inventoryOf(inventory),
-      executePlan(plan) {
-        executed.push(plan);
-        onExecute?.(stdin);
-        return [];
-      },
+    onExecute: (request) => { executed.push(request); },
+    async loadInventory() {
+      loads += 1;
+      await onLoad(loads, stdin);
+      return inventoryOf(typeof inventory === 'function' ? inventory(loads) : inventory);
     },
   }), { stdin, stdout, stderr: new PassThrough(), debug: true, patchConsole: false, exitOnCtrlC: false });
   t.after(() => app.unmount());
@@ -54,6 +57,7 @@ async function openDashboard(t, { columns = 120, rows = 40, inventory = {}, onEx
     executed,
     frame: () => frame,
     exits: () => exits,
+    loads: () => loads,
     settle,
     async press(...keys) {
       for (const key of keys) {
@@ -69,7 +73,7 @@ for (const { name, key, installed, title } of [
   { name: 'reinstall', key: 'I', installed: ['jq'], title: /CONFIRM REINSTALLATION/ },
   { name: 'remove', key: 'R', installed: ['jq'], title: /CONFIRM REMOVAL/ },
 ]) {
-  test(`${name} runs only after confirmation and executes the displayed plan`, async (t) => {
+  test(`${name} runs only after confirmation and hands over the displayed plan`, async (t) => {
     const ui = await openDashboard(t, { inventory: { installed } });
     await ui.press('/', 'jq', ENTER, ' ', key);
     assert.match(ui.frame(), title);
@@ -81,35 +85,116 @@ for (const { name, key, installed, title } of [
     assert.equal(ui.exits(), 0);
     assert.equal(ui.executed.length, 0);
     await ui.press(key, 'Y');
-    assert.deepEqual(ui.executed.map(({ operation, steps }) => [operation, steps.map(({ program }) => program.id)]), [
+    assert.deepEqual(ui.executed.map(({ confirmation: { plan } }) => [plan.operation, plan.steps.map(({ program }) => program.id)]), [
       [name, ['jq']],
     ]);
   });
 }
 
-test('keys delivered during and right after an operation never act', async (t) => {
+test('keys typed while a review is being prepared or just shown never confirm it', async (t) => {
   const ui = await openDashboard(t, {
     inventory: { installed: ['jq'] },
-    onExecute: (stdin) => {
-      for (const key of ['i', 'y', 'q']) stdin.write(key);
-      setImmediate(() => stdin.write('i'));
+    async onLoad(load, stdin) {
+      if (load === 1) return;
+      stdin.write('y');
+      await delay(60);
+      setImmediate(() => stdin.write('y'));
       setTimeout(() => stdin.write('y'), 20);
     },
   });
-  await ui.press('/', 'jq', ENTER, 'i', 'y');
+  await ui.press('/', 'jq', ENTER, 'i');
   await ui.settle();
-  assert.equal(ui.executed.length, 1);
-  assert.equal(ui.exits(), 0);
-  assert.doesNotMatch(ui.frame(), /CONFIRM/);
-  await ui.press('i');
   assert.match(ui.frame(), /CONFIRM REINSTALLATION/);
+  assert.equal(ui.executed.length, 0);
+  await ui.press('y');
+  assert.equal(ui.executed.length, 1);
 });
 
-test('Ctrl-C waiting in the terminal after an operation quits', async (t) => {
-  const ui = await openDashboard(t, { inventory: { installed: ['jq'] }, buffered: ['', `y${CTRL_C}`] });
-  await ui.press('/', 'jq', ENTER, 'i', 'y');
-  assert.equal(ui.executed.length, 1);
-  assert.equal(ui.exits(), 1);
+test('the catalog is usable while the inventory loads, and a review reuses that load', async (t) => {
+  let finishLoad;
+  const ui = await openDashboard(t, {
+    onLoad: () => new Promise((resolve) => { finishLoad = resolve; }),
+  });
+  assert.match(ui.frame(), /Loading the Homebrew inventory/);
+  assert.match(ui.frame(), /LOADING +Visual Studio Code/);
+  await ui.press('/', 'jq', ENTER, ' ', ENTER);
+  assert.match(ui.frame(), /Checking Homebrew before the review/);
+  finishLoad();
+  await ui.settle();
+  assert.match(ui.frame(), /CONFIRM INSTALLATION/);
+  assert.match(ui.frame(), /brew install --formula jq/);
+  assert.equal(ui.loads(), 1);
+});
+
+test('cancelling a review while it is prepared keeps the catalog open', async (t) => {
+  let finishLoad;
+  const ui = await openDashboard(t, {
+    onLoad: (load) => (load === 1 ? undefined : new Promise((resolve) => { finishLoad = resolve; })),
+  });
+  await ui.press('/', 'jq', ENTER, ' ', ENTER, '\u001b');
+  finishLoad();
+  await ui.settle();
+  assert.doesNotMatch(ui.frame(), /CONFIRM/);
+  assert.match(ui.frame(), /Cancelled/);
+  assert.equal(ui.exits(), 0);
+});
+
+test('an unavailable brew info is shown in the catalog and in the review', async (t) => {
+  const ui = await openDashboard(t, {
+    inventory: { appdirError: 'brew info --json=v2 --installed failed:\nboom' },
+  });
+  assert.match(ui.frame(), /Moved apps cannot be detected: brew info/);
+  assert.match(ui.frame(), /boom/);
+  await ui.press('/', 'jq', ENTER, ' ', ENTER);
+  assert.match(ui.frame(), /App destinations are unknown.*boom/);
+});
+
+function finishedBatch(operation, outcomes) {
+  const programs = Object.keys(outcomes).map((id) => manifest.programs.find((program) => program.id === id));
+  return showResults(createState({ showDetails: true }), { operation }, {
+    stopped: true,
+    logFile: '/logs/programs-test.log',
+    results: programs.map((program) => ({
+      program,
+      status: outcomes[program.id],
+      reason: outcomes[program.id] === 'failed' ? 'brew install exited with status 1' : '',
+      excerpt: outcomes[program.id] === 'failed' ? ['Error: permission denied'] : [],
+    })),
+  });
+}
+
+test('results show every outcome, and retry reviews only failed and not-run programs', async (t) => {
+  const ui = await openDashboard(t, {
+    initialState: finishedBatch('install', { jq: 'succeeded', go: 'failed', rust: 'not-run', slack: 'skipped' }),
+    inventory: { installed: ['jq', 'slack'] },
+  });
+  for (const text of [
+    /STOPPED/, /1 failed · 1 not run · 1 succeeded · 1 skipped/, /Go · failed: brew install exited with status 1/,
+    /Error: permission denied/, /Rust · not run/, /jq · succeeded/, /Slack · skipped/, /Log: \/logs\/programs-test\.log/,
+  ]) assert.match(ui.frame(), text);
+  await ui.press('R');
+  assert.match(ui.frame(), /CONFIRM INSTALLATION/);
+  assert.equal(ui.executed.length, 0);
+  await ui.press('y');
+  assert.deepEqual(ui.executed[0].confirmation.plan.steps.map(({ program }) => program.id), ['go', 'rust']);
+});
+
+test('leaving the results returns to the catalog with failed programs still selected', async (t) => {
+  const ui = await openDashboard(t, { initialState: finishedBatch('install', { jq: 'succeeded', go: 'failed' }) });
+  await ui.press(ENTER);
+  assert.match(ui.frame(), /SOFTWARE CATALOG/);
+  assert.match(ui.frame(), /◉ +AVAILABLE +Go/);
+  assert.doesNotMatch(ui.frame(), /◉ +\w+ +jq/);
+  assert.equal(ui.loads(), 1);
+});
+
+test('retrying a failed reinstall installs a program that Homebrew left uninstalled', async (t) => {
+  const ui = await openDashboard(t, {
+    initialState: finishedBatch('reinstall', { go: 'failed', jq: 'failed' }), inventory: { installed: ['jq'] },
+  });
+  await ui.press('r');
+  assert.match(ui.frame(), /brew install --formula go/);
+  assert.match(ui.frame(), /brew reinstall --formula jq/);
 });
 
 test('letter shortcuts ignore case, and Ctrl or Meta combinations do nothing', async (t) => {

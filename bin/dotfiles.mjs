@@ -1,9 +1,6 @@
 #!/usr/bin/env node
 import path from 'node:path';
-import React from 'react';
-import { render } from 'ink';
-import Dashboard from './ui/dashboard.mjs';
-import { drainTerminalInput } from './ui/drain-input.mjs';
+import { runTui } from './ui/tui.mjs';
 import {
   categoryProgramIds,
   command,
@@ -77,7 +74,7 @@ async function main(args) {
   if (commandName === 'drift') {
     const unknownOptions = argsRest.filter((arg) => arg !== '--json');
     if (unknownOptions.length) throw new Error(`Unknown drift option: ${unknownOptions[0]}`);
-    printDrift(getDrift(), argsRest.includes('--json'));
+    printDrift(await getDrift(), argsRest.includes('--json'));
     return 0;
   }
   if (commandName === 'profiles') {
@@ -115,11 +112,7 @@ async function main(args) {
   }
   if (commandName === 'tui' || commandName === 'interactive') {
     if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Interactive mode requires a terminal; use dotfiles list/install instead.');
-    const app = render(React.createElement(Dashboard, {
-      onExit: () => app.unmount(),
-      drainInput: drainTerminalInput,
-    }));
-    await app.waitUntilExit();
+    await runTui();
     return 0;
   }
   throw new Error(`Unknown command '${firstArg}'. Run 'dotfiles help'.`);

@@ -1,11 +1,26 @@
-import { categories } from '../../lib/programs/manager.mjs';
+import { categories, manifest } from '../../lib/programs/manager.mjs';
 import { planOperation } from '../../lib/programs/plan.mjs';
 import { resolveReinstallSelection } from '../../lib/programs/reinstall-selection.mjs';
+import { canRetry } from './results.mjs';
 import { stripControls } from './text.mjs';
 
-export function createState({ inventory, showDetails }) {
+const pendingInventory = {
+  programs: manifest.programs.map((program) => ({ ...program, installed: null, version: null, appdirOutdated: false })),
+  errors: [],
+  appdirError: null,
+};
+
+/**
+ * `loading` is true while the inventory is read; `inventory.installedFormulae` is absent until the first read.
+ * `pendingReview` is the operation to plan once it is loaded: `{ operation, ids }`, without ids for a new selection.
+ */
+export function createState({ showDetails }) {
   return {
-    inventory,
+    inventory: pendingInventory,
+    loading: true,
+    pendingReview: null,
+    confirmation: null,
+    report: null,
     showDetails,
     categoryIndex: 0,
     cursor: 0,
@@ -14,7 +29,6 @@ export function createState({ inventory, showDetails }) {
     filtering: false,
     view: 'catalog',
     message: 'Ready · select programs to install or remove',
-    confirmation: null,
   };
 }
 
@@ -33,15 +47,41 @@ export function activeProgram(state) {
   return visible[Math.min(state.cursor, Math.max(0, visible.length - 1))];
 }
 
-function reduceConfirmation(state, letter, key, { viewport, maxScroll }) {
-  if (letter === 'y') return { state, effect: { type: 'execute', confirmation: state.confirmation } };
+function scrollBy(scroll, key, { viewport, maxScroll }) {
+  const step = key.downArrow ? 1 : key.upArrow ? -1 : key.pageDown ? viewport : key.pageUp ? -viewport : 0;
+  return Math.max(0, Math.min(maxScroll, Math.min(scroll, maxScroll) + step));
+}
+
+/** Plans the operation once a fresh inventory is available, reusing a load already in progress. */
+function requestReview(state, pendingReview) {
+  const next = { ...state, pendingReview, loading: true };
+  return state.loading ? { state: next } : { state: next, effect: { type: 'load' } };
+}
+
+function reducePendingReview(state, letter, key) {
+  if (letter === 'q') return { state, effect: { type: 'exit' } };
+  if (letter === 'n' || key.escape) return { state: { ...state, pendingReview: null, message: 'Cancelled · nothing was changed' } };
+  return { state };
+}
+
+function reduceConfirmation(state, letter, key, scrollArea) {
+  const { confirmation } = state;
+  if (letter === 'y') return { state, effect: { type: 'execute', confirmation } };
   if (letter === 'n' || key.escape) {
     return { state: { ...state, confirmation: null, message: 'Cancelled · nothing was changed' } };
   }
-  const step = key.downArrow ? 1 : key.upArrow ? -1 : key.pageDown ? viewport : key.pageUp ? -viewport : 0;
-  if (!step) return { state };
-  const scroll = Math.max(0, Math.min(maxScroll, Math.min(state.confirmation.scroll, maxScroll) + step));
-  return { state: { ...state, confirmation: { ...state.confirmation, scroll } } };
+  return { state: { ...state, confirmation: { ...confirmation, scroll: scrollBy(confirmation.scroll, key, scrollArea) } } };
+}
+
+function reduceResults(state, letter, key, scrollArea) {
+  const { report } = state;
+  if (letter === 'q') return { state, effect: { type: 'exit' } };
+  if (key.return || key.escape) return { state: { ...state, report: null } };
+  const retry = report.results.filter(canRetry);
+  if (letter === 'r' && retry.length) {
+    return requestReview(state, { operation: report.operation, ids: retry.map(({ program }) => program.id) });
+  }
+  return { state: { ...state, report: { ...report, scroll: scrollBy(report.scroll, key, scrollArea) } } };
 }
 
 function reduceFilter(state, input, key) {
@@ -67,21 +107,26 @@ function selectCategory(state) {
 
 /**
  * Applies one key press. Side effects are returned, never run:
- * exit, refresh, review (plan an operation) or execute (run a confirmed plan).
- * `scrollArea` is the confirmation's `{ viewport, maxScroll }`.
+ * exit, load (read the inventory) or execute (run a confirmed plan).
+ * `scrollArea` is the `{ viewport, maxScroll }` of the confirmation or results screen.
  */
 export function reduceKey(state, input, key, scrollArea) {
   // Ink also sets `meta` for a plain Escape.
   if (key.ctrl || (key.meta && !key.escape)) return { state };
   const letter = input.length === 1 ? input.toLowerCase() : '';
+  if (state.pendingReview) return reducePendingReview(state, letter, key);
   if (state.confirmation) return reduceConfirmation(state, letter, key, scrollArea);
+  if (state.report) return reduceResults(state, letter, key, scrollArea);
   if (state.filtering) return reduceFilter(state, input, key);
 
   if (letter === 'q' || key.escape) return { state, effect: { type: 'exit' } };
-  if (letter === 'u') return { state, effect: { type: 'refresh' } };
-  if (letter === 'i') return { state, effect: { type: 'review', operation: 'reinstall' } };
-  if (letter === 'r' && state.selected.size) return { state, effect: { type: 'review', operation: 'remove' } };
-  if (key.return && state.selected.size) return { state, effect: { type: 'review', operation: 'install' } };
+  if (letter === 'u') {
+    return state.loading ? { state }
+      : { state: { ...state, loading: true, message: 'Inventory refreshed' }, effect: { type: 'load' } };
+  }
+  if (letter === 'i') return requestReview(state, { operation: 'reinstall' });
+  if (letter === 'r' && state.selected.size) return requestReview(state, { operation: 'remove' });
+  if (key.return && state.selected.size) return requestReview(state, { operation: 'install' });
 
   if (letter === '/') return { state: { ...state, filtering: true } };
   if (letter === 'd') return { state: { ...state, showDetails: !state.showDetails } };
@@ -118,29 +163,56 @@ function reinstallRefusal(selected, active) {
     : `${active.name} is not installed; focus an installed program to reinstall it.`;
 }
 
-/** Plans an operation from a fresh inventory and asks for confirmation. */
-export function reviewOperation(state, operation, inventory) {
-  // Resolve the focused program before the fresh inventory can move the cursor to another one.
-  const activeId = activeProgram(state)?.id;
-  const refreshed = { ...state, inventory };
-  let programs = inventory.programs.filter(({ id }) => state.selected.has(id));
-  let ignored = 0;
-  if (operation === 'reinstall') {
-    const active = inventory.programs.find(({ id }) => id === activeId);
-    const resolved = resolveReinstallSelection(state.selected, active, inventory.programs);
-    if (!resolved.programs.length) return { ...refreshed, message: reinstallRefusal(state.selected, active) };
-    programs = resolved.programs;
-    ignored = resolved.skipped;
-  }
-  return { ...refreshed, confirmation: { plan: planOperation(operation, programs, inventory), ignored, scroll: 0 } };
+/** A failed reinstall can leave a program uninstalled; retrying it must then install it. */
+function planRetry(operation, programs, inventory) {
+  if (operation !== 'reinstall') return planOperation(operation, programs, inventory);
+  return {
+    operation,
+    steps: programs.flatMap((program) =>
+      planOperation(program.installed === false ? 'install' : 'reinstall', [program], inventory).steps),
+  };
 }
 
-const operationNames = { install: 'Installation', reinstall: 'Reinstallation', remove: 'Removal' };
+function reviewOperation(state, { operation, ids }) {
+  const { inventory } = state;
+  const confirm = (plan, ignored = 0) => ({
+    ...state, report: null, confirmation: { plan, ignored, appdirError: inventory.appdirError, scroll: 0 },
+  });
+  if (ids) return confirm(planRetry(operation, inventory.programs.filter(({ id }) => ids.includes(id)), inventory));
+  if (operation === 'reinstall') {
+    const active = activeProgram(state);
+    const { programs, skipped } = resolveReinstallSelection(state.selected, active, inventory.programs);
+    return programs.length
+      ? confirm(planOperation(operation, programs, inventory), skipped)
+      : { ...state, message: reinstallRefusal(state.selected, active) };
+  }
+  return confirm(planOperation(operation, inventory.programs.filter(({ id }) => state.selected.has(id)), inventory));
+}
 
-export function finishOperation(state, { plan, ignored }, failures, inventory) {
-  const name = operationNames[plan.operation];
-  const message = failures.length
-    ? `${name} failed for ${failures.map(({ program, reason }) => `${program.name} (${reason})`).join(', ')}`
-    : `${name} completed${ignored ? ` · skipped ${ignored} selection(s) not confirmed installed` : ''}`;
-  return { ...state, inventory, message, confirmation: null, selected: new Set() };
+/** Applies a loaded inventory, then opens the review that was waiting for it. */
+export function applyInventory(state, inventory) {
+  // The fresh inventory can change the Installed view; keep the cursor on the same program.
+  const activeId = activeProgram(state)?.id;
+  const next = { ...state, inventory, loading: false, pendingReview: null };
+  const cursor = visiblePrograms(next).findIndex(({ id }) => id === activeId);
+  if (cursor !== -1) next.cursor = cursor;
+  else if (state.pendingReview?.operation === 'reinstall' && !state.pendingReview.ids && !state.selected.size) {
+    return { ...next, message: 'The highlighted program is no longer listed; select another one to reinstall it.' };
+  }
+  return state.pendingReview ? reviewOperation(next, state.pendingReview) : next;
+}
+
+/** Shows a finished batch while its inventory is refreshed. Failed and not-run programs stay selected. */
+export function showResults(state, { operation }, report) {
+  const retry = report.results.filter(canRetry);
+  return {
+    ...state,
+    confirmation: null,
+    loading: true,
+    report: { ...report, operation, scroll: 0 },
+    selected: new Set(retry.map(({ program }) => program.id)),
+    message: retry.length
+      ? `${retry.length} program(s) failed or did not run and are still selected`
+      : 'Operation completed',
+  };
 }

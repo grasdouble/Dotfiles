@@ -1,55 +1,41 @@
 import { useEffect, useRef } from 'react';
 
 const QUIET_MS = 50;
-const CTRL_C = '\u0003';
 
 /**
- * Drops keys typed while a blocking operation runs, including those the terminal or stdin
- * delivers just after it. Input is accepted again once none has arrived for QUIET_MS.
+ * Drops the keys typed before a new screen is visible. Input is accepted once none
+ * has arrived for QUIET_MS; `block` starts another quiet period.
  */
-export function useInputGuard({ drainInput, onInterrupt }) {
+export function useInputGuard() {
   const guard = useRef(null);
   if (!guard.current) {
     let blocked = true;
-    let running = false;
     let immediate;
     let timer;
-    const cancelRelease = () => {
+    const cancel = () => {
       clearImmediate(immediate);
       clearTimeout(timer);
     };
-    // The immediate lets the event loop poll stdin once before the quiet period starts.
-    const scheduleRelease = () => {
-      cancelRelease();
+    const block = () => {
+      blocked = true;
+      cancel();
+      // The immediate lets the event loop poll stdin once before the quiet period starts.
       immediate = setImmediate(() => {
         timer = setTimeout(() => { blocked = false; }, QUIET_MS);
       });
     };
     guard.current = {
-      cancelRelease,
-      scheduleRelease,
+      block,
+      cancel,
       rejectsInput() {
-        if (blocked && !running) scheduleRelease();
+        if (blocked) block();
         return blocked;
-      },
-      run(operation) {
-        blocked = true;
-        running = true;
-        let discarded;
-        try {
-          operation();
-        } finally {
-          discarded = drainInput();
-          running = false;
-          scheduleRelease();
-        }
-        if (discarded.includes(CTRL_C)) onInterrupt();
       },
     };
   }
   useEffect(() => {
-    guard.current.scheduleRelease();
-    return guard.current.cancelRelease;
+    guard.current.block();
+    return guard.current.cancel;
   }, []);
   return guard.current;
 }

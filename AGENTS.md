@@ -21,15 +21,21 @@ bash main.sh --tui
 ├── bootstrap.sh                   # Remote bootstrap: clone + core setup
 ├── bin/dotfiles.mjs               # CLI entry point and command dispatch
 ├── bin/ui/                        # Ink program manager
-│   ├── dashboard.mjs              # Catalog view, runs side effects
-│   ├── confirmation.mjs           # Scrollable plan review
+│   ├── tui.mjs                    # Alternates between the dashboard and batches
+│   ├── dashboard.mjs              # Catalog view, loads the inventory
+│   ├── screen.mjs                 # Scrollable text screen
+│   ├── confirmation.mjs           # Plan review content
+│   ├── results.mjs                # Batch results content
+│   ├── terminal.mjs               # Alternate screen, scrollback, input release
 │   ├── state.mjs                  # Pure key/state reducer
-│   └── use-input-guard.mjs        # Drops keys typed during operations
+│   └── use-input-guard.mjs        # Drops keys typed before a screen is visible
 ├── package.json                   # CLI dependencies and tests
 ├── lib/
 │   ├── programs/
 │   │   ├── manager.mjs            # Catalog, Homebrew inventory, plan execution
 │   │   ├── plan.mjs               # Install/reinstall/remove plans and their descriptions
+│   │   ├── batch.mjs              # Runs a plan for the Ink manager: prompts, Ctrl-C, log
+│   │   ├── spawn-command.mjs      # Asynchronous child processes
 │   │   ├── reinstall-selection.mjs
 │   │   ├── colima/                # Colima bundle lifecycle recipe
 │   │   ├── neovim/                # Neovim config and Tree-sitter CLI bundle recipe
@@ -110,4 +116,4 @@ Installing or removing the Colima catalog entry manages QEMU, Docker CLI, and Bu
 All runtimes (Node.js, pnpm, Python, Java) are managed through ASDF. Versions are pinned in `config/asdf/tool-versions`. Core setup installs these pins and never edits the file; only `main.sh --update` changes them. Python has a plugin but no pinned version.
 
 ### Adding a program
-Add each program to its category file in `config/programs/catalog/`, under its `cask` or `formula` array. Do not repeat the category field; the loader gets it from the category name in `config/programs.json`. The loader adds the matching `kind`. Each entry must have a boolean `active` field. Set `active: false` to retain the entry while excluding it from listings, selection, and profiles; this does not uninstall it, and `remove <id>` remains available. `config/programs.json` defines category order and file mappings. Add the program to `config/programs/profiles.json` only when it belongs to a curated profile. If it has a `recipe`, add its display label to `config/programs/recipes.json`. The Ink manager and CLI derive category-wide installs from the assembled catalogue. Keep app-specific setup or update behavior in `lib/programs/<app>/`; keep generic Homebrew install/reinstall/remove behavior in `lib/programs/plan.mjs` (what will happen) and `lib/programs/manager.mjs` (running it). A recipe exposes its bundled packages, `apply`, and `describe`; the Ink confirmation shows `describe`, so list every package and file change there.
+Add each program to its category file in `config/programs/catalog/`, under its `cask` or `formula` array. Do not repeat the category field; the loader gets it from the category name in `config/programs.json`. The loader adds the matching `kind`. Each entry must have a boolean `active` field. Set `active: false` to retain the entry while excluding it from listings, selection, and profiles; this does not uninstall it, and `remove <id>` remains available. `config/programs.json` defines category order and file mappings. Add the program to `config/programs/profiles.json` only when it belongs to a curated profile. If it has a `recipe`, add its display label to `config/programs/recipes.json`. The Ink manager and CLI derive category-wide installs from the assembled catalogue. Keep app-specific setup or update behavior in `lib/programs/<app>/`; keep generic Homebrew install/reinstall/remove behavior in `lib/programs/plan.mjs` (what will happen) and `lib/programs/manager.mjs` (running it). A recipe exposes its bundled packages, `apply`, and `describe`; the Ink confirmation shows `describe`, so list every package and file change there. Run every command through the `command` passed to `apply` and await it: the CLI passes a synchronous one, the Ink manager an interruptible asynchronous one. Report errors with `printError` so that they reach the results screen and the log.

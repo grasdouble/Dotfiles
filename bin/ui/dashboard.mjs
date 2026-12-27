@@ -2,19 +2,22 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Box, Text, useInput, useStdout } from 'ink';
 import {
   categories,
-  executePlan,
   getInventory,
   recipeLabels,
 } from '../../lib/programs/manager.mjs';
-import { Confirmation, layoutConfirmation } from './confirmation.mjs';
+import { spawnCommand } from '../../lib/programs/spawn-command.mjs';
+import { confirmationScreen } from './confirmation.mjs';
 import { Panel } from './panel.mjs';
-import {
-  createState, finishOperation, reduceKey, reviewOperation, visiblePrograms,
-} from './state.mjs';
+import { resultsScreen } from './results.mjs';
+import { layoutScreen, Screen } from './screen.mjs';
+import { applyInventory, reduceKey, visiblePrograms } from './state.mjs';
 import { fitCell } from './text.mjs';
 import { useInputGuard } from './use-input-guard.mjs';
 
-const homebrew = { getInventory: () => getInventory({ includeAppTargets: true }), executePlan };
+const readInventory = (signal) => getInventory({
+  includeAppTargets: true,
+  run: (commandName, args, options) => spawnCommand(commandName, args, { ...options, signal }),
+});
 
 function useTerminalSize() {
   const { stdout } = useStdout();
@@ -33,62 +36,68 @@ function useTerminalSize() {
   return size;
 }
 
-
 export function statusFor(program) {
   if (program.appdirOutdated) return 'APPDIR OLD';
   return program.installed === null ? 'UNKNOWN' : program.installed ? 'INSTALLED' : 'AVAILABLE';
 }
 
-function Dashboard({ onExit, drainInput, manager = homebrew }) {
+function currentScreen({ pendingReview, confirmation, report }) {
+  if (confirmation) return confirmationScreen(confirmation);
+  return report && !pendingReview ? resultsScreen(report) : null;
+}
+
+function Dashboard({ initialState, onExit, onExecute, loadInventory = readInventory }) {
   const { columns, rows } = useTerminalSize();
-  const [state, setState] = useState(() => createState({
-    inventory: manager.getInventory(),
-    showDetails: columns >= 78,
-  }));
+  const [state, setState] = useState(initialState);
   // Keys can arrive faster than React renders, so handlers read the latest state from here.
   const latest = useRef(state);
   const update = (next) => {
     latest.current = next;
     setState(next);
   };
-  const guard = useInputGuard({ drainInput, onInterrupt: onExit });
+  const guard = useInputGuard();
+  const unmounted = useRef(null);
 
-  const runEffect = (effect) => {
-    if (effect.type === 'exit') {
-      onExit();
-      return;
-    }
-    guard.run(() => {
-      if (effect.type === 'refresh') {
-        update({ ...latest.current, inventory: manager.getInventory(), message: 'Inventory refreshed' });
-      } else if (effect.type === 'review') {
-        update(reviewOperation(latest.current, effect.operation, manager.getInventory()));
-      } else {
-        // Homebrew would otherwise also remove dependencies the confirmation did not list.
-        const failures = manager.executePlan(effect.confirmation.plan, { env: { HOMEBREW_NO_AUTOREMOVE: '1' } });
-        update(finishOperation(latest.current, effect.confirmation, failures, manager.getInventory()));
-      }
-    });
+  const load = async () => {
+    const { signal } = unmounted.current;
+    const inventory = await loadInventory(signal);
+    if (signal.aborted) return;
+    update(applyInventory(latest.current, inventory));
+    if (latest.current.confirmation) guard.block();
   };
+  useEffect(() => {
+    unmounted.current = new AbortController();
+    if (latest.current.loading) load();
+    return () => unmounted.current.abort();
+  }, []);
 
   useInput((input, key) => {
     if (guard.rejectsInput()) return;
-    const { confirmation } = latest.current;
-    const scrollArea = confirmation ? layoutConfirmation(confirmation, { columns, rows }) : undefined;
+    const screen = currentScreen(latest.current);
+    const scrollArea = screen ? layoutScreen(screen, { columns, rows }) : undefined;
     const { state: next, effect } = reduceKey(latest.current, input, key, scrollArea);
     if (next !== latest.current) update(next);
-    if (effect) runEffect(effect);
+    if (effect?.type === 'exit') onExit();
+    else if (effect?.type === 'load') load();
+    else if (effect?.type === 'execute') onExecute({ state: next, confirmation: effect.confirmation });
   });
 
-  if (state.confirmation) {
-    return React.createElement(Confirmation, { confirmation: state.confirmation, columns, rows });
-  }
-  return React.createElement(Catalog, { state, columns, rows });
+  const screen = currentScreen(state);
+  return screen
+    ? React.createElement(Screen, { screen, columns, rows })
+    : React.createElement(Catalog, { state, columns, rows });
 }
 
 function Catalog({ state, columns, rows }) {
-  const { categoryIndex, cursor, selected, message, query, filtering, view, showDetails } = state;
-  const { programs: inventory, errors: inventoryErrors } = state.inventory;
+  const {
+    categoryIndex, cursor, selected, query, filtering, view, showDetails, loading, pendingReview,
+  } = state;
+  const { programs: inventory, errors, appdirError, installedFormulae } = state.inventory;
+  const inventoryErrors = appdirError ? [...errors, `Moved apps cannot be detected: ${appdirError}`] : errors;
+  const loaded = installedFormulae !== undefined;
+  const statusLabel = (program) => (loaded ? statusFor(program) : 'LOADING');
+  const message = pendingReview ? 'Checking Homebrew before the review… N/Esc cancels'
+    : loading ? 'Loading the Homebrew inventory…' : state.message;
   let installedCount = 0;
   let availableCount = 0;
   for (const program of inventory) {
@@ -117,9 +126,9 @@ function Catalog({ state, columns, rows }) {
     ? 'yellow' : program.installed === true ? 'green' : program.installed === false ? 'gray' : 'yellow';
   const categoryLabel = categories[categoryIndex] === 'All' ? 'ALL CATEGORIES' : categories[categoryIndex].toUpperCase();
   const summaryCards = [
-    { title: 'PROGRAMS', value: inventory.length, note: unknownCount ? `${unknownCount} unknown` : 'in catalog', color: 'cyan' },
-    { title: 'INSTALLED', value: installedCount, note: 'managed by Homebrew', color: 'green' },
-    { title: 'AVAILABLE', value: availableCount, note: 'ready to install', color: 'yellow' },
+    { title: 'PROGRAMS', value: inventory.length, note: loaded && unknownCount ? `${unknownCount} unknown` : 'in catalog', color: 'cyan' },
+    { title: 'INSTALLED', value: loaded ? installedCount : '…', note: 'managed by Homebrew', color: 'green' },
+    { title: 'AVAILABLE', value: loaded ? availableCount : '…', note: 'ready to install', color: 'yellow' },
   ];
   const gap = 1;
   const cardWidth = Math.floor((panelWidth - gap * 2) / 3);
@@ -147,7 +156,7 @@ function Catalog({ state, columns, rows }) {
     const selectedRow = rowIndex === activeIndex;
     const line = [
       fitCell(selected.has(program.id) ? '◉' : selectedRow ? '›' : ' ', 2),
-      fitCell(statusFor(program), 10),
+      fitCell(statusLabel(program), 10),
       fitCell(program.name, nameWidth),
       fitCell(program.kind === 'cask' ? 'APP' : 'CLI', 8),
       fitCell(program.category, categoryWidth),
@@ -157,14 +166,14 @@ function Catalog({ state, columns, rows }) {
       color: selectedRow ? 'cyan' : statusColor(program),
       bold: selectedRow,
     }, line);
-  }) : [React.createElement(Text, { key: 'empty', dimColor: true }, 'No matching programs.')];
+  }) : [React.createElement(Text, { key: 'empty', dimColor: true }, loaded ? 'No matching programs.' : 'Loading…')];
   while (tableRows.length < viewport) tableRows.push(React.createElement(Text, { key: `empty-${tableRows.length}` }, ' '));
 
   const detailRows = active ? [
     ['ID', active.id],
     ['CATEGORY', active.category],
     ['PACKAGE', active.package],
-    ['STATUS', statusFor(active)],
+    ['STATUS', statusLabel(active)],
     ['INSTALLED VERSION', active.installed ? active.version || 'Not reported' : '—'],
     ...(active.appdir ? [['INSTALL TO', active.appdir]] : []),
     ...(active.appdirOutdated ? [['APPDIR STATUS', 'Reinstall required']] : []),
@@ -210,7 +219,7 @@ function Catalog({ state, columns, rows }) {
       width: panelWidth,
     },
     ...errorLines.map((line, index) => React.createElement(Text, { key: index, color: 'yellow' }, line)),
-    React.createElement(Text, { dimColor: true }, fitCell('U refresh · Full diagnostics: dotfiles list', Math.max(1, panelWidth - 4)))) : null,
+    React.createElement(Text, { dimColor: true }, fitCell(errors.length ? 'U refresh · Full diagnostics: dotfiles list' : 'U refresh', Math.max(1, panelWidth - 4)))) : null,
     React.createElement(Box, { marginTop: 1, flexDirection: 'row' },
       React.createElement(Text, {
         bold: view === 'catalog',

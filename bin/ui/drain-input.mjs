@@ -9,7 +9,7 @@ export function drainTerminalInput() {
   try {
     terminal = fs.openSync('/dev/tty', fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
   } catch {
-    return ''; // No controlling terminal; the input guard still drops what Ink receives.
+    return ''; // No controlling terminal, so no child can read these keys either.
   }
   const buffer = Buffer.alloc(1024);
   let discarded = '';
