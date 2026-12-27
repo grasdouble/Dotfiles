@@ -21,8 +21,11 @@ export function inventoryOf({ installed = [], formulae = [], staleApps = {}, err
   };
 }
 
+const never = () => new Promise(() => {});
+export const idleServices = { loadInventory: never, loadOutdated: never, loadMetadata: never, loadDrift: never, openUrl: never };
+
 export async function openDashboard(t, {
-  columns = 120, rows = 40, inventory = {}, initialState = createState(), onLoad = async () => {},
+  columns = 120, rows = 40, inventory = {}, initialState = createState(), onLoad = async () => {}, services = {},
 } = {}) {
   const stdin = Object.assign(new PassThrough(), {
     isTTY: true, setRawMode() {}, ref() {}, unref() {},
@@ -33,14 +36,25 @@ export async function openDashboard(t, {
   const executed = [];
   let exits = 0;
   let loads = 0;
+  const opened = [];
   const app = render(React.createElement(Dashboard, {
     initialState,
     onExit: () => { exits += 1; },
     onExecute: (request) => { executed.push(request); },
-    async loadInventory() {
-      loads += 1;
-      await onLoad(loads, stdin);
-      return inventoryOf(typeof inventory === 'function' ? inventory(loads) : inventory);
+    services: {
+      async loadInventory() {
+        loads += 1;
+        await onLoad(loads, stdin);
+        return inventoryOf(typeof inventory === 'function' ? inventory(loads) : inventory);
+      },
+      loadOutdated: async () => ({ versions: new Map(), error: null }),
+      loadMetadata: async () => ({ description: 'A description', homepage: 'https://example.com' }),
+      loadDrift: async () => ({ error: 'no drift report' }),
+      openUrl: async (url) => {
+        opened.push(url);
+        return { status: 0 };
+      },
+      ...services,
     },
   }), { stdin, stdout, stderr: new PassThrough(), debug: true, patchConsole: false, exitOnCtrlC: false });
   t.after(() => app.unmount());
@@ -48,6 +62,7 @@ export async function openDashboard(t, {
   await settle();
   return {
     executed,
+    opened,
     frame: () => frame,
     exits: () => exits,
     loads: () => loads,

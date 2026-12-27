@@ -1,8 +1,9 @@
 import React from 'react';
+import { categories } from '../../lib/programs/manager.mjs';
 import { windowStart } from './layout.mjs';
 import { Panel } from './panel.mjs';
 import { isLoaded, statusColor, statusFor } from './program-status.mjs';
-import { visiblePrograms } from './state.mjs';
+import { visiblePrograms } from './selectors.mjs';
 import { fitCell } from './text.mjs';
 
 const MARKER_WIDTH = 5;
@@ -10,18 +11,19 @@ const STATUS_WIDTH = 10;
 const TYPE_WIDTH = 4;
 const CATEGORY_WIDTH = 13;
 
-function emptyMessage({ inventory, query, view }) {
+function emptyMessage({ inventory, query, view, outdated }) {
   if (query) return 'No match · Esc to clear the filter';
-  if (!isLoaded(inventory) && view === 'installed') return 'Loading…';
+  if (!isLoaded(inventory) && view !== 'selected') return 'Loading…';
+  if (view === 'attention') return outdated === 'ready' ? 'Nothing needs attention here' : 'Checking for updates…';
   if (view === 'selected') return 'No program is selected here · Tab changes the view';
   return 'No programs here · ←→ changes the category';
 }
 
-function positionText({ first, shown, total }) {
-  if (!total) return '0 of 0';
+function positionText({ category, first, shown, total }) {
+  if (!total) return `‹ ${category} › · 0 of 0`;
   const above = first ? ` · ↑ ${first}` : '';
   const below = first + shown < total ? ` · ↓ ${total - first - shown}` : '';
-  return `${first + 1}-${first + shown} of ${total}${above}${below}`;
+  return `‹ ${category} › · ${first + 1}-${first + shown} of ${total}${above}${below}`;
 }
 
 export function ProgramList({ state, layout }) {
@@ -57,7 +59,7 @@ export function ProgramList({ state, layout }) {
   return React.createElement(Panel, {
     width: listWidth,
     rows: [
-      { text: fitCell(positionText({ first, shown: page.length, total: visible.length }), width), color: 'cyan', bold: true },
+      { text: fitCell(positionText({ category: categories[state.categoryIndex], first, shown: page.length, total: visible.length }), width), color: 'cyan', bold: true },
       { text: row('', 'STATUS', 'PROGRAM', 'TYPE', 'CATEGORY'), bold: true },
       ...rows,
     ],

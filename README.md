@@ -74,7 +74,13 @@ IDs and categories are listed by `list`; `list --json` emits the catalogue, Home
 
 Every install, reinstall, and removal in the Ink manager first opens a confirmation screen listing the exact Homebrew commands, bundled packages, configuration changes, and old `.app` bundles to delete. Scroll long lists with `↑/↓` or `PgUp/PgDn`, press `Y` to confirm, or `N`/`Esc` to cancel. A bundle's remaining packages are listed and removed even when its main program is not installed. Removals from the Ink manager keep dependencies that become unused; run `brew autoremove` to remove them. If one program fails, the others still run. Letter shortcuts work in either case, and text can be pasted into the filter.
 
-The manager needs a terminal of at least 60x16. From 100x24 the details appear beside the list; in smaller terminals `D` opens them over it. Move with the arrows, `J`/`K`, `PgUp`/`PgDn`, `Home`/`End`, or `g`/`G`. The line above the list always shows how many programs are selected and how many of those the current view hides; `S` shows the whole selection and `C` clears it. `Tab` switches between the catalog, installed, and selected views. `Esc` clears the filter first, then the selection, and never quits; use `Q` or `Ctrl-C`. The footer lists the actions available now, and `?` shows all of them. Set `NO_COLOR` to disable colors and text styles.
+The manager needs a terminal of at least 60x16. From 100x24 the details appear beside the list; in smaller terminals `D` opens them over it. Move with the arrows, `J`/`K`, `PgUp`/`PgDn`, `Home`/`End`, or `g`/`G`. The line above the list always shows how many programs are selected and how many of those the current view hides; `S` shows the whole selection and `C` clears it. `Tab` switches between the catalog, available, installed, attention (unknown, `APPDIR OLD`, or outdated), and selected views. `Esc` clears the filter first, then the selection, and never quits; use `Q` or `Ctrl-C`. `P` opens the profiles with their installed and missing counts, and selects the missing programs of the chosen one. `D` shows the description Homebrew has for the highlighted program, and `H` opens its homepage.
+
+The manager asks `brew outdated` for newer versions in the background and marks those programs `OUTDATED`. `O` upgrades the outdated programs of the selection, or the highlighted one, after the usual confirmation. Pinned packages are left out, and so are the apps Homebrew skips by default because they update themselves. An outdated app in the wrong folder is reinstalled in its configured one.
+
+`M` opens the maintenance menu: the drift report (read-only, `A` selects the missing programs), the doctor, the doctor repair, an update preview, and the update. The repair and the update ask for confirmation; the update modifies the tracked file `config/asdf/tool-versions`. These tasks run in the normal terminal, `Ctrl-C` stops them, and their output is shown afterwards and saved to `maintenance-<date>.log`.
+
+The footer lists the actions available now, and `?` shows all of them. Set `NO_COLOR` to disable colors and text styles.
 
 A confirmed operation leaves the full-screen interface and runs in the normal terminal, so Homebrew's output stays in the scrollback and password or `y/n` prompts work as usual. A header such as `3/8 · Installing Slack` precedes each program. Keys typed before a command starts are discarded. `Ctrl-C` interrupts the current program and leaves the remaining ones not run. Answering `n` (or pressing `Esc` or `Ctrl-C`) at Homebrew's own prompt also stops the batch, as does a Homebrew failure without an error message, which looks the same. A results screen then lists what failed, was not run, succeeded, or was skipped, with error excerpts and the log path: press `R` to review a retry of the failed and not-run programs, or `Enter`/`Esc` to return to the catalog, where they stay selected. Logs are written to `programs-<date>.log` in `LOG_DIR` (default `~/.dotfiles-logs`); they contain commands, results, and error output, but not Homebrew's standard output.
 
@@ -172,6 +178,7 @@ lib/
 │   ├── plan.mjs              # Install/reinstall/remove plans and their descriptions
 │   ├── batch.mjs             # Runs a plan for the Ink manager: prompts, Ctrl-C, log
 │   ├── spawn-command.mjs     # Asynchronous child processes
+│   ├── homebrew-info.mjs     # Outdated versions, descriptions, and homepages
 │   ├── reinstall-selection.mjs
 │   ├── colima/               # Colima plus QEMU, Docker CLI, and Buildx bundle
 │   ├── neovim/               # Neovim config and Tree-sitter CLI bundle recipe
@@ -183,6 +190,7 @@ lib/
 │   └── link_config.sh        # Backup and symlink helpers
 ├── ui/
 │   └── setup.sh              # Core setup UI and summaries
+├── maintenance.mjs           # Doctor and update tasks of the Ink manager
 ├── doctor.sh                 # Environment health check
 ├── install/
 │   ├── brew.sh                 # Homebrew installation

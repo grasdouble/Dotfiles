@@ -4,9 +4,10 @@ import { fitCell, fitItems, wrapText } from './text.mjs';
 
 /**
  * A full-screen scrollable text: `{ title, color, summary, lines, keys, scroll }`.
+ * A menu has a `cursor` instead of `scroll`, and its lines name their `item`; the focused one stays visible.
  * Everything is wrapped and nothing in `lines` is ever truncated.
  */
-export function layoutScreen({ summary, lines, keys, scroll }, { columns, rows }) {
+export function layoutScreen({ summary, lines, keys, scroll = 0, cursor }, { columns, rows }) {
   const width = Math.max(10, columns - 2);
   const summaryRows = wrapText(summary, width);
   const bodyRows = lines.flatMap(({ text, indent = 0, ...style }) => wrapText(text, width - indent)
@@ -17,8 +18,12 @@ export function layoutScreen({ summary, lines, keys, scroll }, { columns, rows }
   // Title, gap and position, plus one spare row.
   const viewport = Math.max(1, rows - summaryRows.length - keyRowCount - 4);
   const maxScroll = Math.max(0, bodyRows.length - viewport);
-  const keyRows = fitItems(maxScroll ? keyItems : keyItems.slice(0, -1), width, Infinity);
-  return { width, summaryRows, bodyRows, keyRows, viewport, maxScroll, scroll: Math.min(scroll, maxScroll) };
+  const keyRows = fitItems(maxScroll && cursor === undefined ? keyItems : keyItems.slice(0, -1), width, Infinity);
+  const focusedRow = cursor === undefined ? scroll : Math.min(
+    bodyRows.findIndex(({ item }) => item === cursor),
+    Math.max(0, bodyRows.findLastIndex(({ item }) => item === cursor) - viewport + 1),
+  );
+  return { width, summaryRows, bodyRows, keyRows, viewport, maxScroll, scroll: Math.max(0, Math.min(focusedRow, maxScroll)) };
 }
 
 export function Screen({ screen, layout, columns, rows }) {
@@ -32,7 +37,7 @@ export function Screen({ screen, layout, columns, rows }) {
     row('title', fitCell(screen.title, width), { bold: true, color: screen.color }),
     ...summaryRows.map((text, index) => row(`summary-${index}`, text, { bold: true })),
     row('gap', ''),
-    ...bodyRows.slice(scroll, end).map(({ text, ...style }, index) => row(`line-${index}`, text, style)),
+    ...bodyRows.slice(scroll, end).map(({ text, item, ...style }, index) => row(`line-${index}`, text, style)),
     row('position', fitCell(position, width), { color: 'yellow' }),
     ...keyRows.map((text, index) => row(`keys-${index}`, text, { bold: true })));
 }

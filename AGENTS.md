@@ -34,7 +34,12 @@ bash main.sh --tui
 │   ├── confirmation.mjs           # Plan review content
 │   ├── results.mjs                # Batch results content
 │   ├── terminal.mjs               # Alternate screen, scrollback, input release
-│   ├── state.mjs                  # Pure key/state reducer
+│   ├── menus.mjs                  # Profiles, maintenance, and drift screens
+│   ├── services.mjs               # Background Homebrew reads, homepage opening
+│   ├── state.mjs                  # State shape and what loaded data changes
+│   ├── selectors.mjs              # Views, visible and highlighted programs
+│   ├── reduce-key.mjs             # Pure key handling, returns effects
+│   ├── review.mjs                 # Turns a request into a confirmation
 │   └── use-input-guard.mjs        # Drops keys typed before a screen is visible
 ├── package.json                   # CLI dependencies and tests
 ├── lib/
@@ -43,6 +48,7 @@ bash main.sh --tui
 │   │   ├── plan.mjs               # Install/reinstall/remove plans and their descriptions
 │   │   ├── batch.mjs              # Runs a plan for the Ink manager: prompts, Ctrl-C, log
 │   │   ├── spawn-command.mjs      # Asynchronous child processes
+│   │   ├── homebrew-info.mjs      # Outdated versions, descriptions, and homepages
 │   │   ├── reinstall-selection.mjs
 │   │   ├── colima/                # Colima bundle lifecycle recipe
 │   │   ├── neovim/                # Neovim config and Tree-sitter CLI bundle recipe
@@ -54,6 +60,7 @@ bash main.sh --tui
 │   │   └── link_config.sh         # Backup and symlink helpers
 │   ├── ui/
 │   │   └── setup.sh               # Banner, prerequisites, summary, next steps
+│   ├── maintenance.mjs            # Doctor and update tasks of the Ink manager
 │   ├── doctor.sh                  # --doctor mode: environment health check
 │   ├── install/
 │   │   ├── brew.sh                 # Homebrew installation

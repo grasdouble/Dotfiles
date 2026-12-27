@@ -2,10 +2,11 @@ import { confirmationScreen } from './confirmation.mjs';
 import { helpScreen } from './help.mjs';
 import { isTooSmall, layoutCatalog } from './layout.mjs';
 import { detailsScreen } from './program-details.mjs';
-import { inventoryErrors } from './program-status.mjs';
-import { resultsScreen } from './results.mjs';
+import { inventoryErrors, isLoaded } from './program-status.mjs';
+import { driftScreen, menuScreen, profilesScreen, taskConfirmationScreen } from './menus.mjs';
+import { resultsScreen, taskReportScreen } from './results.mjs';
 import { layoutScreen } from './screen.mjs';
-import { activeProgram } from './state.mjs';
+import { activeProgram } from './selectors.mjs';
 
 function errorScreen(inventory, scroll) {
   return {
@@ -18,15 +19,21 @@ function errorScreen(inventory, scroll) {
   };
 }
 
+const overlayScreens = {
+  help: ({ overlay }) => helpScreen(overlay.scroll),
+  details: (state) => detailsScreen(activeProgram(state), state, state.overlay.scroll),
+  error: ({ inventory, overlay }) => errorScreen(inventory, overlay.scroll),
+  profiles: profilesScreen,
+  menu: menuScreen,
+  drift: driftScreen,
+};
+
 function currentScreen(state) {
-  const { pendingReview, confirmation, report, overlay, inventory } = state;
+  const { pendingReview, confirmation, report, overlay } = state;
   if (pendingReview) return null;
-  if (confirmation) return confirmationScreen(confirmation);
-  if (report) return resultsScreen(report);
-  if (overlay?.name === 'help') return helpScreen(overlay.scroll);
-  if (overlay?.name === 'details') return detailsScreen(activeProgram(state), inventory, overlay.scroll);
-  if (overlay?.name === 'error') return errorScreen(inventory, overlay.scroll);
-  return null;
+  if (confirmation) return confirmation.task ? taskConfirmationScreen(confirmation) : confirmationScreen(confirmation);
+  if (report) return report.task ? taskReportScreen(report) : resultsScreen(report);
+  return overlay ? overlayScreens[overlay.name](state) : null;
 }
 
 /** What is on screen: `tooSmall`, a scrollable `screen`, or the catalog; with its `layout`, which keys depend on. */
@@ -37,4 +44,14 @@ export function currentView(state, size) {
   return {
     layout: layoutCatalog({ ...size, errors: inventoryErrors(state.inventory), showDetails: state.showDetails }),
   };
+}
+
+/** The program whose description is on screen or whose homepage was requested, when it still has to be read. */
+export function wantedMetadata(state, { tooSmall, screen, layout }) {
+  const { pendingReview, overlay, inventory, metadata, homepageRequest } = state;
+  const onDetails = screen && overlay?.name === 'details' && !state.confirmation && !state.report;
+  if (tooSmall || pendingReview || !isLoaded(inventory) || (screen && !onDetails)) return null;
+  const program = activeProgram(state);
+  const wanted = onDetails || layout.detailsWidth || homepageRequest === program?.id;
+  return program && wanted && !metadata.has(program.id) ? program : null;
 }

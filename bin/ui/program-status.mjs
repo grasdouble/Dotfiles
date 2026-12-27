@@ -1,10 +1,14 @@
 export function statusFor(program) {
   if (program.appdirOutdated) return 'APPDIR OLD';
+  if (program.outdated) return 'OUTDATED';
   return program.installed === null ? 'UNKNOWN' : program.installed ? 'INSTALLED' : 'AVAILABLE';
 }
 
+export const needsAttention = (program) =>
+  program.installed === null || program.appdirOutdated || Boolean(program.outdated);
+
 export function statusColor(program) {
-  if (program.appdirOutdated || program.installed === null) return 'yellow';
+  if (needsAttention(program)) return 'yellow';
   return program.installed ? 'green' : 'gray';
 }
 
@@ -14,9 +18,13 @@ export const isLoaded = ({ installedFormulae }) => installedFormulae !== undefin
 export function countPrograms({ programs }) {
   const installed = programs.filter((program) => program.installed === true).length;
   const available = programs.filter((program) => program.installed === false).length;
-  return { total: programs.length, installed, available, unknown: programs.length - installed - available };
+  return { total: programs.length, installed, available, attention: programs.filter(needsAttention).length };
 }
 
-export function inventoryErrors({ errors, appdirError }) {
-  return appdirError ? [...errors, `Moved apps cannot be detected: ${appdirError}`] : errors;
+export function inventoryErrors({ errors, appdirError, outdatedError }) {
+  return [
+    ...errors,
+    ...(appdirError ? [`Moved apps cannot be detected: ${appdirError}`] : []),
+    ...(outdatedError ? [`Updates cannot be detected: ${outdatedError}`] : []),
+  ];
 }

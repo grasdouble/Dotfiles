@@ -1,18 +1,21 @@
 import { root } from '../../lib/programs/manager.mjs';
 import { describePlan, summarizePlan } from '../../lib/programs/plan.mjs';
 
-const titles = { install: 'CONFIRM INSTALLATION', reinstall: 'CONFIRM REINSTALLATION', remove: 'CONFIRM REMOVAL' };
+const titles = {
+  install: 'CONFIRM INSTALLATION', reinstall: 'CONFIRM REINSTALLATION', upgrade: 'CONFIRM UPGRADE', remove: 'CONFIRM REMOVAL',
+};
 const count = (total, noun) => `${total} ${noun}${total === 1 ? '' : 's'}`;
 
 function summaryText(plan, ignored) {
-  const { install, reinstall, remove, deletions, blocked } = summarizePlan(plan);
+  const { install, reinstall, upgrade, remove, deletions, blocked } = summarizePlan(plan);
   return [
     install && `install ${count(install, 'package')}`,
     reinstall && `reinstall ${count(reinstall, 'package')}`,
+    upgrade && `upgrade ${count(upgrade, 'package')}`,
     remove && `UNINSTALL ${count(remove, 'package')}`,
     deletions && `DELETE ${count(deletions, 'app bundle')}`,
     blocked && `${count(blocked, 'program')} cannot run`,
-    ignored && `skip ${count(ignored, 'program')} not confirmed installed`,
+    ignored && `skip ${count(ignored, 'program')} ${plan.operation === 'upgrade' ? 'without a known update' : 'not confirmed installed'}`,
   ].filter(Boolean).join(' · ') || 'Nothing to do';
 }
 
@@ -22,6 +25,12 @@ export function confirmationScreen({ plan, ignored, appdirError, scroll }) {
     : { text, indent: 2, color: destructive ? 'red' : undefined }));
   if (appdirError && plan.operation !== 'remove') {
     lines.unshift({ text: `App destinations are unknown, so moved apps cannot be detected. ${appdirError.replaceAll('\n', ' ')}`, color: 'yellow' });
+  }
+  if (plan.operation === 'upgrade') {
+    lines.push({
+      text: 'Homebrew may also upgrade dependencies or programs that depend on these; it then asks before continuing.',
+      dimColor: true,
+    });
   }
   if (plan.operation === 'remove') {
     lines.push({

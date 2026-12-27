@@ -1,25 +1,26 @@
 import React from 'react';
 import { render } from 'ink';
+import { runMaintenance } from '../../lib/maintenance.mjs';
 import { runBatch } from '../../lib/programs/batch.mjs';
 import Dashboard from './dashboard.mjs';
-import { createState, showResults } from './state.mjs';
+import { createState, showResults, showTaskReport } from './state.mjs';
 import { createInputDiscarder, preserveScrollback, releaseInput, withAlternateScreen } from './terminal.mjs';
 
-/** Shows the dashboard until the user quits (undefined) or confirms a plan (its state and confirmation). */
+/** Shows the dashboard until the user quits (undefined) or starts a plan or task (its state). */
 async function showDashboard(state, stdout) {
-  let request;
+  let confirmed;
   await withAlternateScreen(async () => {
     const app = render(React.createElement(Dashboard, {
       initialState: state,
       onExit: () => app.unmount(),
-      onExecute(confirmed) {
-        request = confirmed;
+      onExecute(next) {
+        confirmed = next;
         app.unmount();
       },
     }), { stdout });
     await app.waitUntilExit();
   });
-  return request;
+  return confirmed;
 }
 
 /** Ink never runs during a batch: Homebrew gets the plain terminal, and its output stays in the scrollback. */
@@ -27,10 +28,13 @@ export async function runTui() {
   const stdout = preserveScrollback(process.stdout);
   let state = createState();
   for (;;) {
-    const request = await showDashboard(state, stdout);
-    if (!request) return;
+    const confirmed = await showDashboard(state, stdout);
+    if (!confirmed) return;
     releaseInput();
-    const report = await runBatch(request.confirmation.plan, { discardInput: createInputDiscarder() });
-    state = showResults(request.state, request.confirmation.plan, report);
+    const { plan, task } = confirmed.confirmation;
+    const options = { discardInput: createInputDiscarder() };
+    state = task
+      ? showTaskReport(confirmed, task, await runMaintenance(task, options))
+      : showResults(confirmed, plan, await runBatch(plan, options));
   }
 }
