@@ -57,10 +57,82 @@ modelPresets:
       good_worker: github-copilot/claude-opus-5.6:xhigh
       advisor: github-copilot/claude-opus-5.6:medium
     defaultThinkingLevel: xhigh
+
+  # Use for simple tasks when conserving Claude plan limits; trades peak coding quality for lighter usage.
+  anthropic-economic:
+    modelRoles:
+      default: anthropic/claude-sonnet-5-6:medium
+      fast_worker: anthropic/claude-haiku-5-5:low
+      good_worker: anthropic/claude-sonnet-5-6:medium
+      advisor: anthropic/claude-sonnet-5-6:high
+    defaultThinkingLevel: medium
+
+  # Use for routine Claude coding; Sonnet orchestrates while Opus handles demanding work at a higher plan cost.
+  anthropic-daily:
+    modelRoles:
+      default: anthropic/claude-sonnet-5-6:high
+      fast_worker: anthropic/claude-haiku-5-5:low
+      good_worker: anthropic/claude-opus-5-6:medium
+      advisor: anthropic/claude-sonnet-5-6:high
+    defaultThinkingLevel: high
+
+  # Use for the hardest Claude tasks when quality matters more than quickly consuming plan limits.
+  anthropic-highcost:
+    modelRoles:
+      default: anthropic/claude-opus-5-6:xhigh
+      fast_worker: anthropic/claude-haiku-5-5:low
+      good_worker: anthropic/claude-opus-5-6:high
+      advisor: anthropic/claude-opus-5-6:medium
+    defaultThinkingLevel: xhigh
+
+  # Use for simple local coding tasks, maintenance and quick operations.
+  omlx-fast:
+    modelRoles:
+      default: omlx/Ornith-1.5-35B-A3B-MLX-4bit:low
+      fast_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:minimal
+      good_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:medium
+      advisor: omlx/Ornith-1.5-35B-A3B-MLX-4bit:medium
+    defaultThinkingLevel: low
+
+  # Use for routine local coding with a balance between reasoning and latency.
+  omlx-daily:
+    modelRoles:
+      default: omlx/Ornith-1.5-35B-A3B-MLX-4bit:medium
+      fast_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:low
+      good_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:high
+      advisor: omlx/Ornith-1.5-35B-A3B-MLX-4bit:high
+    defaultThinkingLevel: medium
+
+  # Use for complex local coding tasks where reasoning quality matters more than latency.
+  omlx-deep:
+    modelRoles:
+      default: omlx/Ornith-1.5-35B-A3B-MLX-4bit:high
+      fast_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:low
+      good_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:xhigh
+      advisor: omlx/Ornith-1.5-35B-A3B-MLX-4bit:xhigh
+    defaultThinkingLevel: high # Use a cloud orchestrator with local workers to reduce Copilot credit usage.
+
+  hybrid-daily-copilot:
+    modelRoles:
+      default: github-copilot/claude-haiku-5.5:medium # adapte le nom exact de ta version Haiku
+      fast_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:low
+      good_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:high
+      advisor: github-copilot/claude-sonnet-5.6:high
+    defaultThinkingLevel: medium
+
+  hybrid-daily-openai:
+    modelRoles:
+      default: openai-codex/gpt-6-luna:medium
+      fast_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:low
+      good_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:high
+      advisor: openai-codex/gpt-6-luna:high # :medium ou :high selon à quel point tu veux ménager ton quota
+    defaultThinkingLevel: medium
 task:
   agentModelOverrides:
     sonic: "@fast_worker"
     task: "@good_worker"
+  agentAdvisor:
+    task: on
 retry:
   enabled: true
   modelFallback: false
@@ -114,7 +186,7 @@ display:
   pinnedAgents: collapsed
   smoothStreaming: true
   collapseCompacted: false
-  toolActivity: hidden
+  toolActivity: concise
   usage:
     items:
       - turn.time
@@ -130,4 +202,7 @@ update:
   auto: true
 collab:
   autoStart: false
-modelPreset: copilot-daily
+modelPreset: anthropic-daily
+advisor:
+  enabled: true
+  syncBacklog: "strict"

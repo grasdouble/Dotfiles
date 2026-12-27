@@ -70,6 +70,13 @@
       "appdir": "/Applications/AI"
     },
     {
+      "id": "omlx",
+      "active": true,
+      "name": "oMLX",
+      "package": "omlx",
+      "appdir": "/Applications/AI"
+    },
+    {
       "id": "antigravity",
       "active": false,
       "name": "Antigravity",
