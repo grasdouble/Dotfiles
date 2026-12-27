@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { resolveReinstallSelection } from '../lib/programs/reinstall-selection.mjs';
-import { buildActiveManifest, manifest } from '../lib/programs/manager.mjs';
+import { buildActiveManifest, getInventory, manifest } from '../lib/programs/manager.mjs';
 import { statusFor } from '../bin/ui/program-status.mjs';
 
 
@@ -403,6 +403,37 @@ test('relocating a cask removes its old app bundle after successful reinstall', 
   fs.rmSync(result.home, { recursive: true, force: true });
 });
 
+test('an app folder that only differs by a symlink or letter case is not outdated', async (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'dotfiles-appdir-'));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const app = path.join(temp, 'Apps', 'Slack.app');
+  fs.mkdirSync(app, { recursive: true });
+  fs.symlinkSync(path.join(temp, 'Apps'), path.join(temp, 'Link'));
+  fs.mkdirSync(path.join(temp, 'Other'));
+  fs.symlinkSync(app, path.join(temp, 'Other', 'Slack.app'));
+  const slack = manifest.programs.find(({ id }) => id === 'slack');
+  const { appdir } = slack;
+  slack.appdir = path.join(temp, 'Apps');
+  t.after(() => { slack.appdir = appdir; });
+  const isOutdated = async (target) => {
+    const { programs } = await getInventory({
+      run: async (_, args) => ({
+        status: 0,
+        stdout: args[0] === 'info'
+          ? JSON.stringify({ casks: [{ token: 'slack', artifacts: [{ app: ['Slack.app'], target }] }] })
+          : args.includes('--cask') ? 'slack 1.0' : '',
+      }),
+    });
+    return programs.find(({ id }) => id === 'slack').appdirOutdated;
+  };
+  assert.equal(await isOutdated(path.join(temp, 'Link', 'Slack.app')), false);
+  assert.equal(await isOutdated(path.join(temp, 'Other', 'Slack.app')), false);
+  assert.equal(await isOutdated(path.join(temp, 'Elsewhere', 'Slack.app')), true);
+  if (fs.existsSync(path.join(temp, 'apps'))) {
+    assert.equal(await isOutdated(path.join(temp, 'apps', 'Slack.app')), false);
+  }
+});
+
 test('relocating a cask keeps its old app bundle when reinstall fails', () => {
   const oldApp = (temp) => path.join(temp, 'Old', 'LM Studio.app');
   const result = runCli(['install', 'lm-studio'], {
@@ -628,6 +659,25 @@ test('remove dry-run uses the matching Homebrew package type', () => {
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /brew "uninstall" "--cask" "rectangle"/);
   assert.match(result.stdout, /brew "uninstall" "--formula" "jq"/);
+});
+
+test('remove without --yes shows the plan and removes nothing', () => {
+  const calls = (home) => path.join(home, 'brew-calls');
+  const setup = (temp) => fs.writeFileSync(path.join(temp, 'bin', 'brew'), `#!/bin/sh
+if [ "$1" = list ]; then [ "$2" = --formula ] && echo 'jq 1.7'; exit 0; fi
+printf '%s|%s\\n' "$*" "$HOMEBREW_NO_AUTOREMOVE" >> '${calls(temp)}'
+`, { mode: 0o755 });
+  const refused = runCli(['remove', 'jq'], { keepHome: true, setup });
+  const confirmed = runCli(['remove', 'jq', '--yes'], { keepHome: true, setup });
+  try {
+    assert.equal(refused.status, 2);
+    assert.match(refused.stderr, /jq · remove\n {2}run: brew uninstall --formula jq\n[^]*--yes/);
+    assert.equal(fs.existsSync(calls(refused.home)), false);
+    assert.equal(confirmed.status, 0, confirmed.stderr);
+    assert.equal(fs.readFileSync(calls(confirmed.home), 'utf8'), 'uninstall --formula jq|1\n');
+  } finally {
+    for (const { home } of [refused, confirmed]) fs.rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test('removing Colima removes bundle members even when Colima is absent', () => {

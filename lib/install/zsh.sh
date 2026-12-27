@@ -1,11 +1,13 @@
 # shellcheck shell=bash
 # Zsh, Oh My Zsh, plugins, and shell configuration installation.
 # Requires lib/utils/colors.sh, lib/utils/link_config.sh, and initialized install globals.
+source "${DOTFILE_PATH}/lib/install/pins.sh"
 
-# Installs Oh My Zsh. An existing directory is replaced only on confirmation,
-# after the installer is downloaded, and is restored if the installer fails.
+# Installs Oh My Zsh from its pinned commit. The upstream installer is not used: it
+# always clones the newest commit. An existing directory is replaced only on
+# confirmation, after the new one is downloaded.
 install_oh_my_zsh() {
-    local omz_dir="${HOME}/.oh-my-zsh" backup="" installer answer="" keep_zshrc=no
+    local omz_dir="${HOME}/.oh-my-zsh" backup="" download answer=""
     if [[ -d "$omz_dir" ]]; then
         log_warning "An existing Oh My Zsh installation was found at ${omz_dir}."
         read -r -p "  Reinstall it? The current directory, including customizations, is moved to a backup. [y/N] " answer
@@ -16,26 +18,27 @@ install_oh_my_zsh() {
     fi
 
     log_info "Installing Oh My Zsh..."
-    if ! installer="$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"; then
-        log_error "Failed to download the Oh My Zsh installer."
-        return 1
-    fi
+    download="${omz_dir}.download.$$"
+    checkout_pin ohmyzsh "$download" || return 1
     if [[ -d "$omz_dir" ]]; then
         backup="$(backup_path_for "$omz_dir")"
         if ! mv "$omz_dir" "$backup"; then
             log_error "Could not back up ${omz_dir}; leaving it untouched."
+            rm -rf "$download"
             return 1
         fi
         log_info "Previous Oh My Zsh kept at ${backup}"
     fi
-    [[ -e "${HOME}/.zshrc" || -L "${HOME}/.zshrc" ]] && keep_zshrc=yes
-    if ! ZSH="$omz_dir" KEEP_ZSHRC="$keep_zshrc" sh -c "$installer" "" --unattended; then
+    if ! mv "$download" "$omz_dir"; then
         log_error "Oh My Zsh installation failed."
+        rm -rf "$download"
         if [[ -n "$backup" ]]; then
-            rm -rf "$omz_dir"
             mv "$backup" "$omz_dir" && log_info "Restored the previous Oh My Zsh installation."
         fi
         return 1
+    fi
+    if [[ ! -e "${HOME}/.zshrc" && ! -L "${HOME}/.zshrc" ]]; then
+        cp "${omz_dir}/templates/zshrc.zsh-template" "${HOME}/.zshrc"
     fi
 }
 
@@ -109,21 +112,13 @@ source \"\$ZSH/oh-my-zsh.sh\""
 }
 
 install_zsh_plugins() {
-    local custom_dir="${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}" entry repo destination errors=0
-    local -a plugin_repos=(
-        "https://github.com/zsh-users/zsh-syntax-highlighting.git|${custom_dir}/plugins/zsh-syntax-highlighting"
-        "https://github.com/zsh-users/zsh-autosuggestions|${custom_dir}/plugins/zsh-autosuggestions"
-        "https://github.com/supercrabtree/k|${custom_dir}/plugins/k"
-        "https://github.com/romkatv/powerlevel10k.git|${custom_dir}/themes/powerlevel10k"
-    )
-    for entry in "${plugin_repos[@]}"; do
-        repo="${entry%%|*}"
-        destination="${entry#*|}"
+    local custom_dir="${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}" path destination errors=0
+    for path in plugins/zsh-syntax-highlighting plugins/zsh-autosuggestions plugins/k themes/powerlevel10k; do
+        destination="${custom_dir}/${path}"
         if [[ -d "$destination" ]]; then
             log_info "Already present — skipping ${destination}"
-        elif ! git clone --depth=1 "$repo" "$destination"; then
-            log_error "Failed to clone ${repo}"
-            errors=1
+        else
+            checkout_pin "${path##*/}" "$destination" || errors=1
         fi
     done
     return "$errors"
@@ -173,6 +168,11 @@ installZsh() {
         log_info "Created ${HOME}/.zsh_custom.zsh (personal overrides — edit freely)"
     else
         log_error "Could not create ${HOME}/.zsh_custom.zsh."
+        errors=1
+    fi
+    # It may hold tokens: only its owner may read it.
+    if [[ -f "${HOME}/.zsh_custom.zsh" ]] && ! chmod 600 "${HOME}/.zsh_custom.zsh"; then
+        log_error "Could not restrict the permissions of ${HOME}/.zsh_custom.zsh."
         errors=1
     fi
 

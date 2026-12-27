@@ -1,3 +1,40 @@
+-- Loaded here because lazy.nvim resets the runtime path before it configures the plugins.
+local is_trusted = require('trusted')
+
+-- nvim-lspconfig approves every ESLint execution, and finds the Cargo workspace by running Cargo.
+-- Both must therefore be refused before their own root detection starts.
+local function trusted_root_dir(server)
+  local find_root = vim.lsp.config[server].root_dir
+  return function(bufnr, on_dir)
+    if not is_trusted(vim.api.nvim_buf_get_name(bufnr)) then return end
+    find_root(bufnr, function(root)
+      if is_trusted(root) then on_dir(root) end
+    end)
+  end
+end
+
+-- Sources of dependencies opened from a trusted project use the server already running for it.
+local function rust_root_dir()
+  local find_root = trusted_root_dir('rust_analyzer')
+  local cargo_home = vim.env.CARGO_HOME or vim.fs.normalize('~/.cargo')
+  local rustup_home = vim.env.RUSTUP_HOME or vim.fs.normalize('~/.rustup')
+  local libraries = {
+    cargo_home .. '/registry/src', cargo_home .. '/git/checkouts', rustup_home .. '/toolchains',
+    '/opt/homebrew/Cellar/rust', '/usr/local/Cellar/rust',
+  }
+  return function(bufnr, on_dir)
+    local name = vim.api.nvim_buf_get_name(bufnr)
+    for _, library in ipairs(libraries) do
+      if vim.fs.relpath(library, name) then
+        local client = vim.lsp.get_clients({ name = 'rust_analyzer' })[1]
+        if client then on_dir(client.config.root_dir) end
+        return
+      end
+    end
+    find_root(bufnr, on_dir)
+  end
+end
+
 local servers = {
   'vtsls',
   'eslint',
@@ -81,9 +118,7 @@ return {
       for _, server in ipairs(servers) do
         vim.lsp.config(server, { capabilities = capabilities })
       end
-      vim.lsp.config('vtsls', {
-        settings = { vtsls = { autoUseWorkspaceTsdk = true } },
-      })
+      vim.lsp.config('eslint', { root_dir = trusted_root_dir('eslint') })
       vim.lsp.config('pyright', {
         settings = {
           python = {
@@ -96,6 +131,7 @@ return {
         },
       })
       vim.lsp.config('rust_analyzer', {
+        root_dir = rust_root_dir(),
         settings = { ['rust-analyzer'] = { check = { command = 'clippy' } } },
       })
       vim.lsp.config('gopls', {
@@ -129,8 +165,21 @@ return {
     dependencies = { 'mason-org/mason.nvim', 'mason-org/mason-lspconfig.nvim' },
     opts = {
       ensure_installed = {
-        'vtsls', 'eslint', 'cssls', 'html', 'jsonls', 'pyright', 'ruff', 'rust_analyzer', 'gopls',
-        'prettierd', 'goimports', 'js-debug-adapter', 'debugpy', 'delve', 'codelldb',
+        { 'vtsls', version = '0.3.0' },
+        { 'eslint', version = '4.10.0' },
+        { 'cssls', version = '4.10.0' },
+        { 'html', version = '4.10.0' },
+        { 'jsonls', version = '4.10.0' },
+        { 'pyright', version = '1.1.414' },
+        { 'ruff', version = '0.17.8' },
+        { 'rust_analyzer', version = '2026-12-14' },
+        { 'gopls', version = 'v0.25.0' },
+        { 'prettierd', version = '0.29.0' },
+        { 'goimports', version = 'v0.54.0' },
+        { 'js-debug-adapter', version = 'v1.151.0' },
+        { 'debugpy', version = '1.8.23' },
+        { 'delve', version = 'v1.28.0' },
+        { 'codelldb', version = 'v1.12.3' },
       },
       auto_update = false,
       run_on_start = true,
@@ -156,7 +205,12 @@ return {
         rust = { 'rustfmt' },
         go = { 'goimports', 'gofmt', stop_after_first = true },
       },
-      format_on_save = { timeout_ms = 1000, lsp_format = 'never' },
+      -- Prettier runs the project's own binary, plugins and configuration.
+      format_on_save = function(bufnr)
+        if is_trusted(vim.api.nvim_buf_get_name(bufnr)) then
+          return { timeout_ms = 1000, lsp_format = 'never' }
+        end
+      end,
     },
   },
   {

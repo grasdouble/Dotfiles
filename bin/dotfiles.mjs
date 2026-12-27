@@ -8,6 +8,7 @@ import {
   listPrograms,
   manifest,
   perform,
+  previewPlan,
   resolvePrograms,
   root,
 } from '../lib/programs/manager.mjs';
@@ -97,10 +98,10 @@ async function main(args) {
     const profileIds = profile ? manifest.profiles[profile] : [];
     const categoryIds = category ? categoryProgramIds(category) : [];
     const programs = resolvePrograms([...ids, ...profileIds, ...categoryIds], { includeInactive: commandName === 'remove' });
-    if (commandName === 'remove' && !dryRun && !yes && process.stdin.isTTY) {
-      throw new Error('Removing Homebrew packages can affect other software. Re-run with --yes to confirm.');
+    if (commandName === 'remove' && !dryRun && !yes) {
+      console.error(`${await previewPlan(commandName, programs)}\n`);
+      throw new Error('Nothing was removed. Re-run with --yes to confirm this plan.');
     }
-    if (commandName === 'remove' && !process.stdin.isTTY && !yes && !dryRun) throw new Error('Use --yes to confirm removal in non-interactive mode.');
     return perform(commandName, programs, { dryRun });
   }
   if (commandName === 'update' || commandName === 'doctor' || commandName === 'core') {

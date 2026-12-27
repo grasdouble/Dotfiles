@@ -7,7 +7,7 @@ import { detailsPanelRows } from './program-details.mjs';
 import { ProgramList } from './program-list.mjs';
 import { countPrograms, isLoaded } from './program-status.mjs';
 import { activeProgram, hiddenSelectionCount, views } from './selectors.mjs';
-import { fitCell, fitEnd, fitItems } from './text.mjs';
+import { fitCell, fitEnd, fitItems, stripControls } from './text.mjs';
 
 const h = React.createElement;
 const line = (key, text, style) => h(Text, { key, wrap: 'truncate', ...style }, text || ' ');
@@ -45,7 +45,7 @@ function selectionText(state, width) {
 
 function messageText({ pendingReview, loading, message }) {
   if (pendingReview) return 'Checking Homebrew before the review…';
-  return loading ? 'Loading the Homebrew inventory…' : message;
+  return loading ? 'Loading the Homebrew inventory…' : stripControls(message);
 }
 
 export function Catalog({ state, layout, columns, rows }) {

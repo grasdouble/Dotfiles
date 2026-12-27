@@ -106,8 +106,15 @@ Raccourci           Action ~
 <leader>cl           Afficher/masquer références et définitions LSP.
 <leader>xq           Afficher/masquer la liste quickfix.
 
-Le formatage automatique est exécuté à l'enregistrement. <leader>f formate le
-buffer courant à la demande. Formateurs configurés : Prettier pour JavaScript,
+Le formatage à l'enregistrement, ESLint et rust-analyzer peuvent exécuter du
+code du projet. Ils ne fonctionnent donc que dans les dossiers de confiance
+listés dans config/nvim/lua/trusted.lua : ~/Developments/Grasdouble et
+~/Developments/smouillour par défaut. Modifier cette liste pour en ajouter un.
+TypeScript utilise toujours la version fournie avec vtsls, pas celle du projet.
+
+<leader>f formate le buffer courant à la demande. Il fonctionne partout, et
+Prettier exécute alors la configuration du projet : ne pas l'utiliser dans un
+projet non fiable. Formateurs configurés : Prettier pour JavaScript,
 TypeScript, CSS, HTML, JSON et Markdown ; Ruff pour Python ; rustfmt pour Rust ;
 et goimports (avec gofmt en solution de repli) pour Go. Le formatage LSP est
 désactivé afin d'éviter plusieurs formateurs concurrents.
@@ -156,7 +163,8 @@ Commandes utiles dans Neovim : >
 
     :checkhealth       Vérifier Neovim et l'état des plugins.
     :Lazy              Ouvrir le gestionnaire de plugins.
-    :Lazy sync         Installer/mettre à jour les plugins depuis le lockfile.
+    :Lazy restore      Installer les versions des plugins du lockfile.
+    :Lazy sync         Mettre à jour les plugins et réécrire le lockfile.
     :Mason             Ouvrir le gestionnaire de serveurs et d'outils.
 <
 
@@ -166,10 +174,12 @@ Pour mettre à jour les outils gérés par le dépôt, depuis sa racine : >
     bash main.sh --update
 <
 
-Le mode update met à jour les plugins Neovim, les serveurs de langage,
-formateurs et adaptateurs de débogage gérés par Mason, ainsi que les parseurs
-Tree-sitter et les autres outils non gérés par Homebrew. Il ne met pas à jour
-les paquets Homebrew.
+Le mode update met à jour les plugins Neovim, ce qui réécrit le fichier suivi
+config/nvim/lazy-lock.json, ainsi que les parseurs Tree-sitter et les autres
+outils non gérés par Homebrew. Il ne met pas à jour les paquets Homebrew.
+Les serveurs de langage, formateurs et adaptateurs de débogage gérés par Mason
+restent aux versions fixées dans config/nvim/lua/plugins.lua : les modifier à
+cet endroit pour les mettre à jour.
 
 Si un serveur de langage ou un formateur manque, ouvrir :Mason et vérifier que
 l'outil correspondant est installé. Utiliser :checkhealth et :messages pour

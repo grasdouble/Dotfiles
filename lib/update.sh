@@ -3,53 +3,62 @@
 # Neovim maintenance lives with its other program-specific setup.
 source "${DOTFILE_PATH}/lib/programs/neovim/update.sh"
 # Update third-party tools and checkouts installed outside Homebrew.
-# Requires lib/utils/colors.sh, lib/install/zsh.sh, DOTFILE_PATH, DRY_RUN, and INSTALL_RESULTS.
+# Requires lib/utils/colors.sh, lib/install/zsh.sh, lib/install/asdf.sh, DOTFILE_PATH, DRY_RUN,
+# and INSTALL_RESULTS. Git checkouts only move to the commits in lib/install/pins.txt.
 updateNonBrew() {
     ((step += 1))
     log_step "Update non-Homebrew tools"
     if [[ "$DRY_RUN" == true ]]; then
-        log_dry "Update Oh My Zsh and Git plugins, ASDF plugins/runtimes, npm globals, Neovim plugins/LSPs/formatters, Treesitter parsers, and Nerd Font"
+        log_dry "Move Oh My Zsh, its Git plugins, and ASDF plugins to their pinned commits; update ASDF runtimes, npm globals, Neovim plugins/LSPs/formatters, Treesitter parsers, and Nerd Font"
         track_result "Non-Homebrew updates" "ok"
         return
     fi
-    local errors=0 path latest plugin version tool_versions
+    local errors=0 entry path latest plugin version query tool_versions
+    local custom_dir="${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}" asdf_plugins="${ASDF_DATA_DIR:-${HOME}/.asdf}/plugins"
     local -a checkouts=(
-        "${HOME}/.oh-my-zsh"
-        "${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}/plugins/zsh-syntax-highlighting"
-        "${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}/plugins/zsh-autosuggestions"
-        "${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}/plugins/k"
-        "${ZSH_CUSTOM:-${HOME}/.oh-my-zsh/custom}/themes/powerlevel10k"
+        "ohmyzsh|${HOME}/.oh-my-zsh"
+        "zsh-syntax-highlighting|${custom_dir}/plugins/zsh-syntax-highlighting"
+        "zsh-autosuggestions|${custom_dir}/plugins/zsh-autosuggestions"
+        "k|${custom_dir}/plugins/k"
+        "powerlevel10k|${custom_dir}/themes/powerlevel10k"
+        "asdf-nodejs|${asdf_plugins}/nodejs"
+        "asdf-pnpm|${asdf_plugins}/pnpm"
+        "asdf-java|${asdf_plugins}/java"
+        "asdf-yarn|${asdf_plugins}/yarn"
+        "asdf-python|${asdf_plugins}/python"
     )
 
-    for path in "${checkouts[@]}"; do
+    for entry in "${checkouts[@]}"; do
+        path="${entry#*|}"
         if [[ ! -e "$path/.git" ]]; then
             log_info "Not installed as a Git checkout — skipping ${path}"
-        elif ! git -C "$path" diff --quiet || ! git -C "$path" diff --cached --quiet; then
-            log_error "Local changes detected in ${path}; refusing to update it."
-            errors=1
-        elif git -C "$path" pull --ff-only; then
-            log_success "Updated ${path}"
         else
-            log_error "Could not update ${path}; branch divergence may need attention."
-            errors=1
+            checkout_pin "${entry%%|*}" "$path" || errors=1
         fi
     done
 
     if command -v asdf >/dev/null 2>&1; then
-        if ! asdf plugin update --all; then
-            log_error "Could not update ASDF plugins."
-            errors=1
-        fi
-
         tool_versions="${DOTFILE_PATH}/config/asdf/tool-versions"
-        for plugin in nodejs pnpm; do
-            latest=$(asdf latest "$plugin") || latest=""
+        for plugin in nodejs pnpm java; do
+            query=""
+            if [[ "$plugin" == java ]]; then
+                version=$(awk '$1 == "java" { print $2; exit }' "$tool_versions")
+                [[ -n "$version" ]] || continue
+                # Stay on the pinned vendor and major line, such as "adoptopenjdk-11".
+                if [[ ! "$version" =~ ^([a-z][a-z0-9]*-)+[0-9]+ ]]; then
+                    log_error "Could not read the vendor and major version of Java ${version}."
+                    errors=1
+                    continue
+                fi
+                query="${BASH_REMATCH[0]}"
+            fi
+            latest=$(asdf latest "$plugin" ${query:+"$query"}) || latest=""
             if [[ -z "$latest" ]]; then
                 log_error "Could not resolve latest ${plugin} version."
                 errors=1
                 continue
             fi
-            if ! asdf install "$plugin" "$latest"; then
+            if ! npm_config_before="$(npm_release_cutoff)" asdf install "$plugin" "$latest"; then
                 log_error "Could not install ${plugin} ${latest}."
                 errors=1
                 continue
@@ -68,14 +77,6 @@ updateNonBrew() {
             fi
             log_success "Updated ${plugin} to ${latest} in ${tool_versions}"
         done
-
-        if grep -q '^java ' "$tool_versions"; then
-            version=$(awk '$1 == "java" { print $2; exit }' "$tool_versions")
-            if ! asdf install java "$version"; then
-                log_error "Could not ensure pinned Java version ${version}."
-                errors=1
-            fi
-        fi
     else
         log_info "ASDF is not installed — skipping ASDF updates."
     fi
@@ -88,7 +89,7 @@ updateNonBrew() {
     if command -v npm >/dev/null 2>&1; then
         while IFS= read -r npm_package || [[ -n "$npm_package" ]]; do
             [[ -z "$npm_package" || "$npm_package" == \#* ]] && continue
-            if npm install --global "${npm_package}@latest"; then
+            if npm install --global --before "$(npm_release_cutoff)" "${npm_package}@latest"; then
                 log_success "Updated global npm package ${npm_package}"
             else
                 log_error "Could not update global npm package ${npm_package}."

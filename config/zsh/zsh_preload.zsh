@@ -23,6 +23,8 @@ if [[ -n "${HOMEBREW_PREFIX:-}" ]]; then
   fpath=("$HOMEBREW_PREFIX/share/zsh/site-functions" "${fpath[@]:#$HOMEBREW_PREFIX/share/zsh/site-functions}")
 fi
 
+# Oh My Zsh is pinned in lib/install/pins.txt; `main.sh --update` moves it.
+zstyle ':omz:update' mode disabled
 ZSH_THEME="powerlevel10k/powerlevel10k"
 ENABLE_CORRECTION="true"
 HIST_STAMPS="dd/mm/yyyy"

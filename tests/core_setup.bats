@@ -72,7 +72,7 @@ set_git_identity() {
 
     run main --profile=core < /dev/null
     [ "$status" -eq 0 ]
-    run grep -E '^brew (re)?install|^omz' "$CALLS"
+    run grep -E '^brew (re)?install|^git fetch ohmyzsh' "$CALLS"
     [ "$status" -eq 1 ]
     cmp "${HOME}/.zshrc" "${BATS_TEST_TMPDIR}/zshrc"
     run find "$HOME" -name '*.pre-dotfiles.*' -newer "${BATS_TEST_TMPDIR}/zshrc"
@@ -121,6 +121,23 @@ set_git_identity() {
     [ "$(git config --global user.email)" = 'new@example.invalid' ]
 }
 
+@test "installGit recommends the GitHub noreply address when it prompts for the email" {
+    git config --global user.name 'Existing User'
+
+    run installGit <<< 'new@example.invalid'
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"users.noreply.github.com"* ]] || return 1
+    [[ "$output" == *"https://github.com/settings/emails"* ]] || return 1
+}
+
+@test "installGit does not show the noreply recommendation when the email exists" {
+    set_git_identity
+
+    run installGit < /dev/null
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"noreply"* ]] || return 1
+}
+
 @test "installGit fails instead of looping when input ends" {
     run installGit < /dev/null
     [ "$status" -eq 1 ]
@@ -151,9 +168,17 @@ set_git_identity() {
 @test "installAsdf adds only missing plugins" {
     export ASDF_PLUGINS="nodejs java"
     installAsdf
-    run grep '^asdf plugin add' "$CALLS"
+    run grep '^git fetch asdf-' "$CALLS"
     [[ "$output" != *nodejs* && "$output" != *java* ]] || return 1
     [[ "$output" == *pnpm* && "$output" == *python* ]] || return 1
+    [ -d "${HOME}/.asdf/plugins/pnpm" ]
+}
+
+@test "installAsdf reports a plugin without a pinned commit" {
+    echo 'ruby 3.4.1' >> "${DOTFILE_PATH}/config/asdf/tool-versions"
+    run installAsdf
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"No commit is pinned for asdf-ruby"* ]] || return 1
 }
 
 @test "installAsdf installs gnupg for the yarn plugin when gpg is missing" {

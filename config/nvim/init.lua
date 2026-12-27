@@ -42,30 +42,41 @@ vim.api.nvim_create_autocmd('FileType', {
   end,
 })
 
+local source_path = debug.getinfo(1, 'S').source
+local config_file = source_path:sub(1, 1) == '@' and source_path:sub(2) or nil
+config_file = config_file and (vim.uv.fs_realpath(config_file) or config_file)
+local lockfile = config_file and (vim.fs.dirname(config_file) .. '/lazy-lock.json') or nil
+
 local lazy_path = vim.fn.stdpath('data') .. '/lazy/lazy.nvim'
 if not vim.uv.fs_stat(lazy_path) then
   if vim.fn.executable('git') ~= 1 then
     error('Git is required to install lazy.nvim.')
   end
 
-  local output = vim.fn.system({
-    'git', 'clone', '--filter=blob:none', '--branch=stable',
-    'https://github.com/folke/lazy.nvim.git', lazy_path,
-  })
-  if vim.v.shell_error ~= 0 then
-    error('Could not install lazy.nvim:\n' .. output)
+  if not lockfile then
+    error('Could not locate lazy-lock.json to install lazy.nvim.')
+  end
+
+  local commit = vim.json.decode(table.concat(vim.fn.readfile(lockfile), '\n'))['lazy.nvim'].commit
+  local commands = {
+    { 'git', 'clone', '--filter=blob:none', '--no-checkout', 'https://github.com/folke/lazy.nvim.git', lazy_path },
+    { 'git', '-C', lazy_path, 'checkout', '--detach', commit },
+  }
+  for _, command in ipairs(commands) do
+    local output = vim.fn.system(command)
+    if vim.v.shell_error ~= 0 then
+      -- Otherwise the next start would load whatever was left here.
+      vim.fn.delete(lazy_path, 'rf')
+      error('Could not install lazy.nvim:\n' .. output)
+    end
   end
 end
 
 vim.opt.rtp:prepend(lazy_path)
 
-local source_path = debug.getinfo(1, 'S').source
-local config_file = source_path:sub(1, 1) == '@' and source_path:sub(2) or nil
-config_file = config_file and (vim.uv.fs_realpath(config_file) or config_file)
 if config_file then
   vim.opt.rtp:prepend(vim.fs.dirname(config_file))
 end
-local lockfile = config_file and (vim.fs.dirname(config_file) .. '/lazy-lock.json') or nil
 
 require('lazy').setup(require('plugins'), {
   lockfile = lockfile,

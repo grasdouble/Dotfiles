@@ -1,26 +1,25 @@
 # shellcheck shell=bash
 # ASDF installation, plugins, and runtime setup.
 # Requires lib/utils/colors.sh, lib/utils/link_config.sh, and initialized install globals.
+source "${DOTFILE_PATH}/lib/install/pins.sh"
+
+# Prints the date before which an npm version must have been published to be
+# installed: malicious releases are usually withdrawn within days.
+npm_release_cutoff() {
+    date -u -v-7d '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || date -u -d '7 days ago' '+%Y-%m-%dT%H:%M:%SZ'
+}
 
 # asdf_plugin_add <plugin>
+# Clones the plugin directly: `asdf plugin add` cannot select a commit.
 asdf_plugin_add() {
-    local plugin="$1" url="" installed
+    local plugin="$1" installed
     installed="$(asdf plugin list 2>/dev/null)"
     if grep -qx "$plugin" <<< "$installed"; then
         log_skip "asdf plugin ${plugin}"
         return 0
     fi
-    # Other plugins resolve through the asdf plugin registry.
-    case "$plugin" in
-        nodejs) url="https://github.com/asdf-vm/asdf-nodejs.git" ;;
-        pnpm)   url="https://github.com/jonathanmorley/asdf-pnpm.git" ;;
-        java)   url="https://github.com/halcyon/asdf-java.git" ;;
-    esac
     log_info "Adding ${plugin} plugin..."
-    if ! run_logged asdf plugin add "$plugin" ${url:+"$url"}; then
-        log_error "Could not add the asdf ${plugin} plugin."
-        return 1
-    fi
+    checkout_pin "asdf-${plugin}" "${ASDF_DATA_DIR:-${HOME}/.asdf}/plugins/${plugin}"
 }
 
 installAsdf() {
@@ -55,7 +54,8 @@ installAsdf() {
             continue
         fi
         log_info "Installing ${plugin} ${version}..."
-        if ! run_logged asdf install "$plugin" "$version"; then
+        # Installing Node.js also installs the default npm packages.
+        if ! npm_config_before="$(npm_release_cutoff)" run_logged asdf install "$plugin" "$version"; then
             log_error "Could not install ${plugin} ${version}."
             errors=1
         fi

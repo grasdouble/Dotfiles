@@ -21,21 +21,13 @@ load_zshrc() {
 
 # ── Oh My Zsh ──────────────────────────────────────────────────────────────
 
-@test "a failed installer download leaves the existing Oh My Zsh in place" {
+@test "a failed download leaves the existing Oh My Zsh in place" {
     mkdir -p "${HOME}/.oh-my-zsh/custom/mine"
-    export FAIL="curl:omz"
+    export FAIL="fetch:ohmyzsh"
     run installZsh <<< y
     [ "$status" -eq 1 ]
     [ -d "${HOME}/.oh-my-zsh/custom/mine" ]
-}
-
-@test "a failed installer run restores the existing Oh My Zsh" {
-    mkdir -p "${HOME}/.oh-my-zsh/custom/mine"
-    export FAIL="omz"
-    run installZsh <<< y
-    [ "$status" -eq 1 ]
-    [ -d "${HOME}/.oh-my-zsh/custom/mine" ]
-    [ ! -e "${HOME}/.oh-my-zsh/oh-my-zsh.sh" ]
+    [ "$(echo "${HOME}"/.oh-my-zsh*)" = "${HOME}/.oh-my-zsh" ]
 }
 
 @test "reinstalling Oh My Zsh backs up the old directory and keeps ~/.zshrc" {
@@ -45,7 +37,6 @@ load_zshrc() {
     [ "$status" -eq 0 ]
     [ -d "$(echo "${HOME}"/.oh-my-zsh.pre-dotfiles.*)/custom/mine" ]
     [ -f "${HOME}/.oh-my-zsh/oh-my-zsh.sh" ]
-    grep -qx 'omz KEEP_ZSHRC=yes' "$CALLS"
     grep -qx 'alias mine=true' "$ZSHRC"
 }
 
@@ -56,18 +47,32 @@ load_zshrc() {
     run installZsh < /dev/null
     [ "$status" -eq 0 ]
     [ -d "${HOME}/.oh-my-zsh/custom/mine" ]
-    run grep '^omz' "$CALLS"
+    run grep '^git fetch ohmyzsh' "$CALLS"
     [ "$status" -eq 1 ]
 }
 
 @test "installZsh fails when a formula, plugin, or font cannot be installed" {
     local failure
-    for failure in brew:zsh clone:k curl:font; do
+    for failure in brew:zsh fetch:k curl:font; do
         export FAIL="$failure"
         rm -rf "${HOME:?}/.oh-my-zsh"
         run installZsh < /dev/null
         [ "$status" -eq 1 ] || { echo "not reported: ${failure}"; return 1; }
     done
+}
+
+# ── ~/.zsh_custom.zsh ──────────────────────────────────────────────────────
+
+@test "~/.zsh_custom.zsh is private, whether new or already there" {
+    local custom="${HOME}/.zsh_custom.zsh"
+    installZsh < /dev/null
+    [ "$(stat -f %Lp "$custom")" = 600 ]
+
+    echo 'export TOKEN=mine' > "$custom"
+    chmod 644 "$custom"
+    installZsh < /dev/null
+    [ "$(stat -f %Lp "$custom")" = 600 ]
+    [ "$(cat "$custom")" = 'export TOKEN=mine' ]
 }
 
 # ── ~/.zshrc injection ─────────────────────────────────────────────────────

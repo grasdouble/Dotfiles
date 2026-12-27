@@ -67,6 +67,8 @@ bash main.sh --tui
 │   │   ├── git.sh                  # Git and identity setup
 │   │   ├── zsh.sh                  # Zsh, Oh My Zsh, plugins, shell config
 │   │   ├── asdf.sh                 # ASDF plugins and runtimes
+│   │   ├── pins.txt                # Pinned commits of Oh My Zsh, Zsh plugins, and ASDF plugins
+│   │   ├── pins.sh                 # Pinned checkouts; run directly to move the pins
 │   │   └── core_setup.sh           # Core setup orchestration and exit status
 │   └── update.sh                  # Non-Homebrew update orchestration
 ├── config/
@@ -101,7 +103,7 @@ bash main.sh --tui
 |---|---|---|
 | `zsh_preload.zsh` / `zsh_postload.zsh` | Sourced directly from repo via `$DOTFILE_PATH` | No symlink needed — path injected into `~/.zshrc` |
 | `p10k.zsh` | Symlinked → `~/.p10k.zsh` | `p10k configure` writes to `~/.p10k.zsh` by convention |
-| `zsh_custom.zsh` | Copied once → `~/.zsh_custom.zsh` | Protected from overwrites; for local-only customization |
+| `zsh_custom.zsh` | Copied once → `~/.zsh_custom.zsh` | Protected from overwrites; for local-only customization. Mode 600: it may hold tokens |
 | `tool-versions` | Symlinked → `~/.tool-versions` | ASDF reads this path by convention |
 
 Core setup creates symlinks with `link_config` (`lib/utils/link_config.sh`): it leaves a correct link alone and moves anything else to `<name>.pre-dotfiles.<timestamp>.<pid>` first.
@@ -127,7 +129,10 @@ dockerUi      # opens http://localhost:9000
 Installing or removing the Colima catalog entry manages QEMU, Docker CLI, and Buildx as one bundle.
 
 ### ASDF version management
-Runtimes are managed through ASDF. Node.js, pnpm, Yarn, and Java versions are pinned in `config/asdf/tool-versions`. Core setup installs these pins and never edits the file; only `main.sh --update` changes them, which modifies this tracked file. Python has a plugin but no pinned version.
+Runtimes are managed through ASDF. Node.js, pnpm, Yarn, and Java versions are pinned in `config/asdf/tool-versions`. Core setup installs these pins and never edits the file; only `main.sh --update` changes them, which modifies this tracked file. Python has a plugin but no pinned version. An ASDF plugin needs an `asdf-<name>` entry in `lib/install/pins.txt`.
+
+### Third-party pins
+Oh My Zsh, the Zsh plugins, and the ASDF plugins are pinned to commits in `lib/install/pins.txt`. Install and update them only through `checkout_pin` (`lib/install/pins.sh`), which leaves checkouts with local changes or commits alone; never use `git pull` or `asdf plugin add`/`update`. Only `bash lib/install/pins.sh` moves the pins. Install global npm packages with the 7-day release delay of `npm_release_cutoff` (`lib/install/asdf.sh`).
 
 ### Adding a program
 Add each program to its category file in `config/programs/catalog/`, under its `cask` or `formula` array. Do not repeat the category field; the loader gets it from the category name in `config/programs.json`. The loader adds the matching `kind`. Each entry must have a boolean `active` field. Set `active: false` to retain the entry while excluding it from listings, selection, and profiles; this does not uninstall it, and `remove <id>` remains available. `config/programs.json` defines category order and file mappings. Add the program to `config/programs/profiles.json` only when it belongs to a curated profile. If it has a `recipe`, add its display label to `config/programs/recipes.json`. The Ink manager and CLI derive category-wide installs from the assembled catalogue. Keep app-specific setup or update behavior in `lib/programs/<app>/`; keep generic Homebrew install/reinstall/remove behavior in `lib/programs/plan.mjs` (what will happen) and `lib/programs/manager.mjs` (running it). A recipe exposes its bundled packages, `apply`, and `describe`; the Ink confirmation shows `describe`, so list every package and file change there. Run every command through the `command` passed to `apply` and await it: the CLI passes a synchronous one, the Ink manager an interruptible asynchronous one. Report errors with `printError` so that they reach the results screen and the log.

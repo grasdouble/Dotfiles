@@ -86,6 +86,21 @@ test('installing a relocated app lists every old bundle and deletes exactly thos
   });
 });
 
+test('an old path that leads to the new bundle once reinstalled is kept', async (t) => {
+  await withFakeBrew(t, {}, async (home) => {
+    const appdir = path.join(home, 'Apps');
+    const bundle = path.join(appdir, 'LM Studio.app');
+    fs.mkdirSync(bundle, { recursive: true });
+    fs.symlinkSync(appdir, path.join(home, 'Old'));
+    const relocation = plan('install', ['lm-studio'], {
+      installed: ['lm-studio'], staleApps: { 'lm-studio': [path.join(home, 'Old', 'LM Studio.app')] },
+    });
+    relocation.steps[0].program = { ...relocation.steps[0].program, appdir };
+    assert.deepEqual((await executePlan(relocation)).map(({ status }) => status), ['succeeded']);
+    assert.equal(fs.existsSync(bundle), true);
+  });
+});
+
 test('programs with an unknown state are shown as blocked and never reach Homebrew', async (t) => {
   const removal = plan('remove', ['colima', 'jq'], { installed: null, formulae: ['docker'] });
   assert.equal(summarizePlan(removal).blocked, 2);

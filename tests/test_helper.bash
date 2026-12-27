@@ -31,9 +31,9 @@ HOMEBREW_PREFIXES=("${HOME}/homebrew")
 # setup_core_sandbox
 # Prepares a non-dry-run core setup: a throwaway repo copy as DOTFILE_PATH and a
 # PATH that holds only stubs and system tools. Control the stubs with:
-#   FAIL        space-separated commands to fail: "brew:zsh", "asdf:java", "clone:k",
-#               "curl:omz", "curl:homebrew", "curl:font", "omz" (installer run)
-#   $CALLS      file that records brew, asdf and Oh My Zsh installer calls
+#   FAIL        space-separated commands to fail: "brew:zsh", "asdf:java", "fetch:k",
+#               "fetch:ohmyzsh", "curl:homebrew", "curl:font"
+#   $CALLS      file that records brew, asdf and git fetch calls
 #   $STATE      directory with one file per installed formula
 setup_core_sandbox() {
     export DOTFILE_PATH="${BATS_TEST_TMPDIR}/dot files"
@@ -58,35 +58,36 @@ STUB
 #!/bin/bash
 cat > /dev/null
 echo "asdf $*" >> "$CALLS"
-if [[ "$1 $2" == "plugin list" ]]; then printf '%s\n' ${ASDF_PLUGINS:-}; exit 0; fi
+if [[ "$1 $2" == "plugin list" ]]; then
+    printf '%s\n' ${ASDF_PLUGINS:-}
+    ls "$HOME/.asdf/plugins" 2> /dev/null
+    exit 0
+fi
 [[ "$1" != install || " $FAIL " != *" asdf:$2 "* ]]
 STUB
     cat > "${STUBS}/git" <<'STUB'
 #!/bin/bash
-[[ "$1" == clone ]] || exec /usr/bin/git "$@"
-destination="${!#}"
-[[ " $FAIL " != *" clone:$(basename "$destination") "* ]] && mkdir -p "$destination"
+[[ "$1 $3" == "-C checkout" ]] && exit 0
+[[ "$1 $3" == "-C fetch" ]] || exec /usr/bin/git "$@"
+name="$(basename "$(/usr/bin/git -C "$2" remote get-url origin)" .git)"
+echo "git fetch $name ${!#}" >> "$CALLS"
+[[ " $FAIL " != *" fetch:$name "* ]] || exit 1
+[[ "$name" == ohmyzsh ]] || exit 0
+mkdir -p "$2/templates"
+echo 'echo OMZ_LOADED' > "$2/oh-my-zsh.sh"
+printf 'export ZSH="$HOME/.oh-my-zsh"\nsource $ZSH/oh-my-zsh.sh\n' > "$2/templates/zshrc.zsh-template"
 STUB
     cat > "${STUBS}/curl" <<'STUB'
 #!/bin/bash
 for url in "$@"; do :; done
 case "$url" in
     *Homebrew*) name=homebrew ;;
-    *ohmyzsh*) name=omz ;;
     *nerd-fonts*) name=font ;;
     *) exit 0 ;;
 esac
 [[ " $FAIL " != *" curl:$name "* ]] || exit 22
 case "$name" in
     homebrew) echo 'mkdir -p "$HOME/homebrew/bin" && mv "$STUBS/hidden-brew" "$HOME/homebrew/bin/brew"' ;;
-    omz) cat <<'INSTALLER'
-echo "omz KEEP_ZSHRC=$KEEP_ZSHRC" >> "$CALLS"
-mkdir -p "$ZSH"
-echo 'echo OMZ_LOADED' > "$ZSH/oh-my-zsh.sh"
-case " $FAIL " in *" omz "*) exit 1 ;; esac
-[ "$KEEP_ZSHRC" = yes ] || printf 'export ZSH="$HOME/.oh-my-zsh"\nsource $ZSH/oh-my-zsh.sh\n' > "$HOME/.zshrc"
-INSTALLER
-        ;;
     font) printf 'font' > "$2" ;;
 esac
 STUB

@@ -1,0 +1,37 @@
+# Overlay for reviewing repositories you do not trust. `--config` files win over the project's .omp/config.yml.
+# It cannot stop code the project loads at startup: also pass --no-extensions and --no-lsp.
+tools:
+  approvalMode: write
+  # Maps are merged with the project's, so each tool that runs code needs its own entry here.
+  approval:
+    bash: prompt
+    eval: prompt
+    task: prompt
+    debug: prompt
+    browser: prompt
+    computer: prompt
+  # Reads and writes here always ask. Shell commands are only matched by the folder they run in.
+  restrictedFolders:
+    - ~/.ssh
+    - ~/.aws
+    - ~/.gnupg
+    - ~/.azure
+    - ~/.kube
+    - ~/.docker
+    - ~/.config/gcloud
+    - ~/.config/gh
+    - ~/.password-store
+    - ~/.netrc
+    - ~/.npmrc
+    - ~/.git-credentials
+    - ~/.omp
+    - ~/Library/Keychains
+bash:
+  # A project can add `allow` rules, but not over this one.
+  patterns:
+    - match: "*"
+      approval: prompt
+mcp:
+  enableProjectConfig: false
+browser:
+  relay: false

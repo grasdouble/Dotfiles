@@ -103,8 +103,15 @@ Mapping             Action ~
 <leader>cl           Toggle LSP references and definitions.
 <leader>xq           Toggle the quickfix list.
 
-Formatting runs automatically on save. <leader>f formats the current buffer
-on demand. Configured formatters: Prettier for JavaScript, TypeScript, CSS,
+Formatting on save, ESLint, and rust-analyzer can run code from the project, so
+they only work in the trusted folders listed in config/nvim/lua/trusted.lua:
+~/Developments/Grasdouble and ~/Developments/smouillour by default. Edit that
+list to trust another folder. TypeScript always uses the version bundled with
+vtsls, not the project's.
+
+<leader>f formats the current buffer on demand. It works everywhere, and
+Prettier then runs the project's own configuration: do not use it in a project
+you do not trust. Configured formatters: Prettier for JavaScript, TypeScript, CSS,
 HTML, JSON, and Markdown; Ruff for Python; rustfmt for Rust; and goimports
 (with gofmt as fallback) for Go. LSP formatting is disabled to avoid competing
 formatters.
@@ -151,7 +158,8 @@ Useful commands inside Neovim: >
 
     :checkhealth       Check Neovim and plugin health.
     :Lazy              Open the plugin manager.
-    :Lazy sync         Install/update plugins from the lockfile.
+    :Lazy restore      Install the plugin versions of the lockfile.
+    :Lazy sync         Update plugins and rewrite the lockfile.
     :Mason             Open the language server/tool installer.
 <
 
@@ -161,9 +169,11 @@ To update the repository-managed tools from the repository root: >
     bash main.sh --update
 <
 
-The update mode updates Neovim plugins, Mason-managed language servers,
-formatters and debug adapters, and Tree-sitter parsers along with the other
+The update mode updates Neovim plugins, which rewrites the tracked file
+config/nvim/lazy-lock.json, and Tree-sitter parsers along with the other
 non-Homebrew tools. Homebrew packages are not upgraded by this command.
+Mason-managed language servers, formatters and debug adapters stay at the
+versions pinned in config/nvim/lua/plugins.lua: edit them there to upgrade.
 
 If a language server or formatter is missing, open :Mason and check that the
 corresponding tool is installed. Use :checkhealth and :messages to diagnose

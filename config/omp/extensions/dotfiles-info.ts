@@ -145,7 +145,8 @@ export default function dotfilesInfo(pi: ExtensionAPI) {
 
       if (refreshGit) {
         const [gitStatus, discovered] = await Promise.all([
-          run("git", ["status", "--porcelain=v1", "--branch"], ctx.cwd),
+          // A repository's core.fsmonitor can name a program, which git status would run.
+          run("git", ["-c", "core.fsmonitor=false", "status", "--porcelain=v1", "--branch"], ctx.cwd),
           // Agent files can change on disk; keep the last list if discovery fails.
           pi.pi.discoverAgents(ctx.cwd).catch(() => undefined),
         ]);

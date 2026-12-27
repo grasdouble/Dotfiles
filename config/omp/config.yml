@@ -192,14 +192,16 @@ display:
       - turn.time
       - turn.tokens
       - turn.cost
+tools:
+  approvalMode: write
 browser:
-  relay: true
+  relay: false
 colorBlindMode: false
 defaultThinkingLevel: medium
 images:
   blockImages: false
 update:
-  auto: true
+  auto: false
 collab:
   autoStart: false
 modelPreset: anthropic-daily

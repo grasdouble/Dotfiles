@@ -1,0 +1,12 @@
+# Third-party code run by the shell and by ASDF: <name> <repository> <commit>
+# Move every pin with `bash lib/install/pins.sh`, then review `git diff`.
+ohmyzsh https://github.com/ohmyzsh/ohmyzsh.git 85eb471f60886ff4344dc7ede65b247640ccb287
+zsh-syntax-highlighting https://github.com/zsh-users/zsh-syntax-highlighting.git 018091c7374aaa1ff5dd352e9c180fbe3dcdab28
+zsh-autosuggestions https://github.com/zsh-users/zsh-autosuggestions.git 85919cd1ffa7d2d5412f6d3fe437ebdbeeec4fc5
+k https://github.com/supercrabtree/k.git e2bfbaf3b8ca92d6ffc4280211805ce4b8a8c19e
+powerlevel10k https://github.com/romkatv/powerlevel10k.git 00919c410b0b831044202028b0d77caa1a3a2f5a
+asdf-nodejs https://github.com/asdf-vm/asdf-nodejs.git 779c8dc84b3bdab38c2c80622d315c2c3267f74b
+asdf-pnpm https://github.com/jonathanmorley/asdf-pnpm.git 34bb74c0b9bb66f5d14f8ae7ad38777c81bb3da5
+asdf-java https://github.com/halcyon/asdf-java.git f249cd5186184059697a8754693079a7e303bfe8
+asdf-yarn https://github.com/twuni/asdf-yarn.git 376c5407ef22c82fa56e4bd9f6a9108354063acb
+asdf-python https://github.com/danhper/asdf-python.git abc2a03863e4d569b4f9de0d0efc1a88d96c2c12

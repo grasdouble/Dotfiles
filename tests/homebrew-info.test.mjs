@@ -41,9 +41,14 @@ test('metadata comes from the package of the right kind', async () => {
   assert.deepEqual(calls, ['brew info --json=v2 --cask slack']);
 });
 
-test('a homepage that is not a web address is never offered', async () => {
-  const { run } = respond({ formulae: [{ desc: 'x', homepage: 'file:///Applications/Calculator.app' }] });
-  assert.equal((await getMetadata({ kind: 'formula', package: 'x' }, { run })).homepage, null);
+test('only web addresses are offered as homepages, without control characters', async () => {
+  const homepageOf = async (homepage) => (await getMetadata(
+    { kind: 'formula', package: 'x' }, respond({ formulae: [{ desc: 'x', homepage }] }),
+  )).homepage;
+  for (const homepage of ['file:///Applications/Calculator.app', 'javascript:\u001b[2Jalert(1)', 'https://\u001b[2J.com/', null, undefined]) {
+    assert.equal(await homepageOf(homepage), null);
+  }
+  assert.equal(await homepageOf('https://example.com/\u001b]0;title\u0007app'), 'https://example.com/%1B]0;title%07app');
 });
 
 test('reading about a package never adds its tap', async () => {

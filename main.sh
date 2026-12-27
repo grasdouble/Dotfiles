@@ -76,8 +76,11 @@ main() {
 
     # Previews are not logged.
     if [[ "$DRY_RUN" != true ]]; then
-        mkdir -p "$LOG_DIR"
+        (umask 077; mkdir -p "$LOG_DIR")
+        chmod 700 "$LOG_DIR"
         LOG_FILE="${LOG_DIR}/install-$(date '+%Y-%m-%d_%H-%M-%S').log"
+        (umask 077; : >> "$LOG_FILE")
+        chmod 600 "$LOG_FILE"
     fi
 
     clear

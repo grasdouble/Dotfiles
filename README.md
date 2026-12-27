@@ -14,7 +14,7 @@ Personal macOS developer environment setup — by Noofreuuuh
 | Component | Description |
 |-----------|-------------|
 | [Homebrew](https://brew.sh/) | Package manager |
-| [Git](https://git-scm.com/) | Version control — prompts for a missing global username or email |
+| [Git](https://git-scm.com/) | Version control — prompts for a missing global username or email (recommends your GitHub noreply address for the email) |
 | [Zsh + Oh My Zsh](https://ohmyz.sh/) | Shell + PowerLevel10k theme, plugins, aliases |
 | [ASDF](https://asdf-vm.com/) | Runtime version manager — installs the Node.js, pnpm, Yarn, and Java versions pinned in `config/asdf/tool-versions`, plus the Python plugin without a version |
 
@@ -72,7 +72,7 @@ bash main.sh update --dry-run
 
 IDs and categories are listed by `list`; `list --json` emits the catalogue, Homebrew-detected install state, and installed package versions (`null` when unavailable). Run `install --category Games` to install all applications in a category, or use `install <id...>` / `install --profile <name>` for individual programs and curated profiles. Installed packages are skipped unless Homebrew's installed Cask metadata shows that an app's recorded destination differs from the catalog's `appdir`; then `install` reinstalls that Cask into the new directory and, after a successful reinstall, removes the previous `.app` bundle reported by Homebrew. `list` marks these entries as needing reinstallation. In the Ink manager, use `←/→` to choose a category, `A` to select all its programs, then `Enter` to review the installation; `Space` still selects individual programs. The highlighted program's details and `list` output show installed versions. Press `I`/`i` while an installed program is highlighted to reinstall it; with multiple programs selected, the same shortcut reinstalls the installed selections. Press `R`/`r` to remove the selection; removal uses Homebrew uninstall and does not request `--zap`.
 
-Every install, reinstall, and removal in the Ink manager first opens a confirmation screen listing the exact Homebrew commands, bundled packages, configuration changes, and old `.app` bundles to delete. Scroll long lists with `↑/↓` or `PgUp/PgDn`, press `Y` to confirm, or `N`/`Esc` to cancel. A bundle's remaining packages are listed and removed even when its main program is not installed. Removals from the Ink manager keep dependencies that become unused; run `brew autoremove` to remove them. If one program fails, the others still run. Letter shortcuts work in either case, and text can be pasted into the filter.
+Every install, reinstall, and removal in the Ink manager first opens a confirmation screen listing the exact Homebrew commands, bundled packages, configuration changes, and old `.app` bundles to delete. Scroll long lists with `↑/↓` or `PgUp/PgDn`, press `Y` to confirm, or `N`/`Esc` to cancel. A bundle's remaining packages are listed and removed even when its main program is not installed. Removals keep dependencies that become unused; run `brew autoremove` to remove them. On the command line, `remove` without `--yes` prints this plan and changes nothing. If one program fails, the others still run. Letter shortcuts work in either case, and text can be pasted into the filter.
 
 The manager needs a terminal of at least 60x16. From 100x24 the details appear beside the list; in smaller terminals `D` opens them over it. Move with the arrows, `J`/`K`, `PgUp`/`PgDn`, `Home`/`End`, or `g`/`G`. The line above the list always shows how many programs are selected and how many of those the current view hides; `S` shows the whole selection and `C` clears it. `Tab` switches between the catalog, available, installed, attention (unknown, `APPDIR OLD`, or outdated), and selected views. `Esc` clears the filter first, then the selection, and never quits; use `Q` or `Ctrl-C`. `P` opens the profiles with their installed and missing counts, and selects the missing programs of the chosen one. `D` shows the description Homebrew has for the highlighted program, and `H` opens its homepage.
 
@@ -101,7 +101,9 @@ The `git-checkout <branch>` Zsh helper checks `origin`: if the branch exists the
 
 `git-clean-branches` (alias `gpb`) fetches every remote, with remote tags overwriting local ones, and deletes local branches whose upstream is gone. Branches not merged into the current `HEAD`, including squash-merged ones, are listed and deleted only if you confirm in a terminal. Local-only tags are kept unless you pass `--prune-tags`, which deletes the local tags that no remote has. It deletes no tag if the repository has no remote or if the tags of any remote cannot be listed.
 
-`dockerUpdate` backs up the Portainer volume before updating, and stops without touching the container if the backup fails or its archive cannot be read.
+`dockerUpdate` shows the digest of the new Portainer image and asks for confirmation. It pulls the image, stops the container, and backs up its data; the old container is removed only once the backup is verified, and is started again if the backup fails or you press `Ctrl-C`. Portainer (ports 9000 and 9443) listens on `127.0.0.1` only. A container created before this restriction keeps its old bindings: `dockerStart` warns about them and prints the command that recreates it.
+
+`ompUntrusted [repo-dir]` starts OMP to review a repository you do not trust (default: the current directory), with `config/omp/untrusted.yml`, write approvals, and no extensions or language servers. OMP starts in an empty temporary directory, so it does not load the repository's `.env`, `.omp/`, or `.mcp.json` at startup. The command prints the repository's path: give it to the agent in your prompt. The temporary directory is deleted afterwards unless files were left in it. Arguments after `repo-dir` are passed to `omp`.
 
 ### Update non-Homebrew tools
 
@@ -111,13 +113,21 @@ git pull --ff-only
 bash main.sh --update
 ```
 
-`--update` refreshes Oh My Zsh and its Git plugins, ASDF plugins and the latest Node.js/pnpm versions, declared global npm packages, Neovim plugins and Mason-managed language servers, formatters and debug adapters, Tree-sitter parsers, and the Nerd Font. It keeps the pinned Java version. It is the only command that changes the pins in `config/asdf/tool-versions`, which is a tracked file: commit the change, or run `git stash` before the next `git pull --ff-only` if upstream changed it too. It does not run Homebrew upgrades; use `brew update && brew upgrade` separately. `bash main.sh --update --dry-run` previews the update without changes.
+`--update` moves Oh My Zsh, its Git plugins, and the ASDF plugins to the commits pinned in `lib/install/pins.txt`; a checkout with local changes or commits is reported and left untouched, and other ASDF plugins are not updated. It updates Node.js and pnpm to their latest versions, Java to the newest release of its pinned vendor and major version, declared global npm packages to the newest release published at least 7 days ago, Neovim plugins, Tree-sitter parsers, and the Nerd Font. It keeps the Mason tools at the versions pinned in `config/nvim/lua/plugins.lua`. It changes two tracked files, `config/asdf/tool-versions` and `config/nvim/lazy-lock.json`: commit the changes, or run `git stash` before the next `git pull --ff-only` if upstream changed them too. It does not run Homebrew upgrades; use `brew update && brew upgrade` separately. `bash main.sh --update --dry-run` previews the update without changes.
+
+Oh My Zsh, its Git plugins, and the ASDF plugins never take newer commits on their own, and Oh My Zsh's self-update is disabled. To take newer commits, move the pins, review the compare links, then apply:
+
+```bash
+bash lib/install/pins.sh       # Moves every pin and prints a compare link per change
+git diff lib/install/pins.txt
+bash main.sh --update
+```
 
 ## Neovim
 
 Neovim 0.12+ uses `config/nvim/init.lua`, `lazy.nvim`, built-in LSP, Mason, Blink completion, Tree-sitter, Telescope, Neo-tree, Bufferline, Trouble, nvim-dap, Gitsigns, Fugitive, Conform, and Lualine. Neo-tree opens automatically as a persistent left sidebar at startup; `<leader>e` toggles it. `close_if_last_window = false` keeps Neovim open when the last file buffer is closed and only the tree remains. Start Neovim in a project directory with `nvim .` to show that project. Bufferline shows open buffers as tabs. Trouble lists diagnostics and symbols. nvim-dap provides breakpoints and a debugger UI; Mason installs adapters for JavaScript/TypeScript, Python, Go, and Rust. On first launch, lazy.nvim bootstraps its plugins, Mason installs the configured language servers, formatters and debug adapters, and Tree-sitter installs parsers. Restart Neovim after the first parser installation if highlighting is not active yet.
 
-Configured servers: `vtsls` and ESLint for TypeScript/JavaScript, `cssls`/HTML/JSON language servers, Pyright and Ruff for Python, rust-analyzer, and gopls. Format-on-save uses Prettier for web files, Ruff for Python, rustfmt for Rust, and goimports (falling back to gofmt) for Go. Go and Rust are available as Homebrew formulae in the `Languages` category.
+Configured servers: `vtsls` and ESLint for TypeScript/JavaScript, `cssls`/HTML/JSON language servers, Pyright and Ruff for Python, rust-analyzer, and gopls. Format-on-save uses Prettier for web files, Ruff for Python, rustfmt for Rust, and goimports (falling back to gofmt) for Go. Format-on-save, ESLint, and rust-analyzer can run code from the project, so they only work in the trusted folders listed in `config/nvim/lua/trusted.lua` (`~/Developments/Grasdouble` and `~/Developments/smouillour`). Go and Rust are available as Homebrew formulae in the `Languages` category.
 
 The Neovim catalog entry bundles Homebrew's `tree-sitter-cli` formula; install and remove it with Neovim.
 
@@ -131,7 +141,7 @@ On an existing machine, pull the repository update and run `herdr server reload-
 
 ## Oh My Pi
 
-OMP is installed by the LLM Tools bundle. It offers two repository-managed global configurations: personal (`config/omp/config.yml`) and professional (`config/omp/config.professional.yml`). Both disable Collab auto-start. During OMP installation or reinstallation, the bundle asks which configuration to link to the active OMP `config.yml` using `omp config path`; OMP writes persistent settings through that symlink back into the selected repository file. Use `dotfiles reinstall omp` to reinstall OMP and rerun its configuration recipe. The choice does not create a separate OMP profile, so sessions, auth, plugins, and caches remain in the active OMP profile. Do not put credentials or machine-only values in either shared file. The status line now focuses on Vim/agent mode, host, PRs, subagents, total tokens, cost, and active time. Model, project, Git, and context details are in the Dotfiles panel; hook-status messages remain enabled.
+OMP is installed by the LLM Tools bundle. It offers two repository-managed global configurations: personal (`config/omp/config.yml`) and professional (`config/omp/config.professional.yml`). Both disable Collab auto-start, the browser relay, and automatic OMP updates, and ask before the agent runs commands (`tools.approvalMode: write`). `config/omp/untrusted.yml` is an overlay for reviewing repositories you do not trust: it also ignores their MCP servers, asks before reading credential folders, and keeps their own settings from loosening these rules. It does not isolate OMP: a `.env` file in the folder where OMP starts can still set any environment variable that is not already set, including OMP's own. Check for one first, or start OMP from an empty folder and give it the path of the repository. During OMP installation or reinstallation, the bundle asks which configuration to link to the active OMP `config.yml` using `omp config path`; OMP writes persistent settings through that symlink back into the selected repository file. Use `dotfiles reinstall omp` to reinstall OMP and rerun its configuration recipe. The choice does not create a separate OMP profile, so sessions, auth, plugins, and caches remain in the active OMP profile. Do not put credentials or machine-only values in either shared file. The status line now focuses on Vim/agent mode, host, PRs, subagents, total tokens, cost, and active time. Model, project, Git, and context details are in the Dotfiles panel; hook-status messages remain enabled.
 
 Pinned plugins are listed in `config/omp/plugins.txt`; the LLM Tools bundle installs them. To apply a changed manifest manually, run:
 
@@ -197,6 +207,8 @@ lib/
 │   ├── git.sh                  # Git and identity setup
 │   ├── zsh.sh                  # Zsh, Oh My Zsh, plugins, shell config
 │   ├── asdf.sh                 # ASDF plugins and runtimes
+│   ├── pins.txt                # Pinned commits of Oh My Zsh, Zsh plugins, and ASDF plugins
+│   ├── pins.sh                 # Pinned checkouts; run directly to move the pins
 │   └── core_setup.sh           # Core setup orchestration and exit status
 └── update.sh                 # Non-Homebrew update orchestration
 tests/                        # Bats and Node CLI suites
@@ -209,4 +221,4 @@ After install, `~/.zshrc` contains two injected blocks:
 - **pre-omz** — exports `DOTFILE_PATH` and sources `config/zsh/zsh_preload.zsh` (theme, plugins, Homebrew completions) before Oh My Zsh loads; if `~/.zshrc` does not load Oh My Zsh, this block also adds the lines that do
 - **post-omz** — sources `config/zsh/zsh_postload.zsh` (PATH, aliases, tools, p10k) at end of file
 
-Personal overrides go in `~/.zsh_custom.zsh` — created once on first install, never overwritten.
+Personal overrides go in `~/.zsh_custom.zsh` — created once on first install, never overwritten. Core setup makes it readable by you only (mode 600), since it may hold tokens.

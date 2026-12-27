@@ -188,6 +188,17 @@ test('the homepage is looked up when needed, then opened', async (t) => {
   assert.deepEqual(ui.opened, ['https://example.com/app']);
 });
 
+test('a message never sends control characters to the terminal', async (t) => {
+  const ui = await openDashboard(t, {
+    columns: 80, rows: 24,
+    services: { loadMetadata: async () => ({ unavailable: 'bad\u001b]0;title\u0007 name' }) },
+  });
+  await ui.press('h');
+  await delay(300);
+  await ui.settle();
+  assert.match(ui.frame(), /No homepage: bad\]0;title name/);
+});
+
 test('moving on cancels a homepage lookup', async (t) => {
   let finish;
   const ui = await openDashboard(t, {
