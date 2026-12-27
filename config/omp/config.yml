@@ -201,10 +201,10 @@ defaultThinkingLevel: medium
 images:
   blockImages: false
 update:
-  auto: false
+  auto: true
 collab:
   autoStart: false
-modelPreset: anthropic-daily
+modelPreset: anthropic-highcost
 advisor:
   enabled: true
   syncBacklog: "strict"
