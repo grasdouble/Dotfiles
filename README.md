@@ -91,7 +91,11 @@ Colima is managed as one bundle: `install colima` and `reinstall colima` also en
 
 `dotfiles --doctor` reports broken symlinks and runs `node --version`, showing the error if Node cannot start. `dotfiles --doctor --repair` restores missing `~/.tool-versions` and `~/.p10k.zsh` links and repairs broken links whose old targets match the corresponding Dotfiles config paths. It leaves existing files, valid links, and unrelated broken links untouched. Run repairs from your permanent checkout: the new links point to the checkout running the command.
 
-The `git-checkout <branch>` Zsh helper checks `origin`: it tracks an existing remote branch, or creates the local branch and pushes it with upstream tracking. If the branch already exists locally but not on `origin`, it switches to that branch and pushes it.
+The `git-checkout <branch>` Zsh helper checks `origin`: if the branch exists there, it fetches and tracks it but stays on the current branch; use `git-checkout --switch <branch>` to switch to it too. If the branch is missing from `origin`, it switches to the local branch, creating it if needed, and pushes it with upstream tracking.
+
+`git-clean-branches` (alias `gpb`) fetches every remote, with remote tags overwriting local ones, and deletes local branches whose upstream is gone. Branches not merged into the current `HEAD`, including squash-merged ones, are listed and deleted only if you confirm in a terminal. Local-only tags are kept unless you pass `--prune-tags`, which prunes nothing if a remote cannot be fetched.
+
+`dockerUpdate` backs up the Portainer volume before updating, and stops without touching the container if the backup fails or its archive cannot be read.
 
 ### Update non-Homebrew tools
 
@@ -194,7 +198,7 @@ tests/                        # Bats and Node CLI suites
 
 After install, `~/.zshrc` contains two injected blocks:
 
-- **pre-omz** — exports `DOTFILE_PATH` and sources `config/zsh/zsh_preload.zsh` (theme, plugins) before Oh My Zsh loads; if `~/.zshrc` does not load Oh My Zsh, this block also adds the lines that do
+- **pre-omz** — exports `DOTFILE_PATH` and sources `config/zsh/zsh_preload.zsh` (theme, plugins, Homebrew completions) before Oh My Zsh loads; if `~/.zshrc` does not load Oh My Zsh, this block also adds the lines that do
 - **post-omz** — sources `config/zsh/zsh_postload.zsh` (PATH, aliases, tools, p10k) at end of file
 
 Personal overrides go in `~/.zsh_custom.zsh` — created once on first install, never overwritten.

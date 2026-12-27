@@ -22,9 +22,16 @@ esac
 # LM Studio CLI
 export PATH="$HOME/.cache/lm-studio/bin:$PATH"
 
-# ---- Homebrew ARM (default) ----
-if [[ "$(uname -m)" == "arm64" ]] && [[ -x /opt/homebrew/bin/brew ]]; then
-  eval "$(/opt/homebrew/bin/brew shellenv)"
+# ---- Homebrew (prefix detected in zsh_preload.zsh) ----
+# Same result as `brew shellenv`, without its subprocess.
+if [[ -n "${HOMEBREW_PREFIX:-}" ]]; then
+  path=("$HOMEBREW_PREFIX/bin" "$HOMEBREW_PREFIX/sbin" "${path[@]:#$HOMEBREW_PREFIX/(bin|sbin)}")
+  # When MANPATH is set, a single leading colon keeps the default man pages.
+  [[ -z "${MANPATH:-}" ]] || export MANPATH=":${(j.:.)${(s.:.)MANPATH}}"
+  case ":${INFOPATH:-}:" in
+    *":$HOMEBREW_PREFIX/share/info:"*) ;;
+    *) export INFOPATH="$HOMEBREW_PREFIX/share/info:${INFOPATH:-}" ;;
+  esac
 fi
 
 # Optional: ensures we are always calling ARM brew (only if present)
@@ -50,16 +57,14 @@ esac
 
 # Initialize asdf (if installed via Homebrew, v0.14+ Go rewrite — no asdf.sh)
 # Must win over Homebrew so pinned tool-versions take priority over `brew`-installed
-# runtimes (e.g. node). `brew shellenv` above re-prepends /opt/homebrew/bin on every
-# sourcing with no guard, so we can't just skip-if-present here — that would leave
-# the shims stranded behind Homebrew once re-sourced (e.g. nested/VS Code shells).
+# runtimes (e.g. node). The Homebrew block above moves its directories to the front on
+# every sourcing, so we can't just skip-if-present here — that would leave the shims stranded behind Homebrew once re-sourced (e.g. nested/VS Code shells).
 # Instead, strip any existing occurrence of the shims dir and re-prepend it fresh,
 # guaranteeing it is always first regardless of how many times this file is sourced.
 if command -v asdf >/dev/null 2>&1; then
   ASDF_SHIMS_DIR="${ASDF_DATA_DIR:-$HOME/.asdf}/shims"
   path=("$ASDF_SHIMS_DIR" "${path[@]:#$ASDF_SHIMS_DIR}")
   unset ASDF_SHIMS_DIR
-  fpath=("$(brew --prefix asdf)/share/zsh/site-functions" $fpath)
   [[ -r ~/.asdf/plugins/java/set-java-home.zsh ]] && . ~/.asdf/plugins/java/set-java-home.zsh
 fi
 

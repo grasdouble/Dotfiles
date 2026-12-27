@@ -39,27 +39,75 @@ alias dotfiles='bash "$DOTFILE_PATH/main.sh"'
 alias kitia='PNPM_CONFIG_MINIMUM_RELEASE_AGE_EXCLUDE='\''["@grasdouble/kitia"]'\'' pnpm dlx @grasdouble/kitia@latest'
 
 # list of all aliases
-alias lll='echo "brewcask, setCalibreTmp, gitkraken (open GitKraken with an optional path), kitia (run Kitia), ttop, fshow, fhide, cleanupDS, kdock, addDockSeparator, zipFolders, gpb/git-clean-branches (clean git branches), git-checkout (switch to or create/push a branch on origin), gbvv (list branches with tracking info), dockerStart (start colima + Portainer), dockerStop (stop Colima), dockerUpdate (backup + update Portainer), dockerUi (open Portainer) — see zsh_forgejo.zsh for forgejoStart/Stop/Update/Ui/Sync/BackfillCommits"'
+alias lll='echo "brewcask, setCalibreTmp, gitkraken (open GitKraken with an optional path), kitia (run Kitia), ttop, fshow, fhide, cleanupDS, kdock, addDockSeparator, zipFolders, gpb/git-clean-branches (delete branches gone from their remote, --prune-tags to also delete local-only tags), git-checkout (track a branch from origin, --switch to also switch to it, or create and push it), gbvv (list branches with tracking info), dockerStart (start colima + Portainer), dockerStop (stop Colima), dockerUpdate (backup + update Portainer), dockerUi (open Portainer) — see zsh_forgejo.zsh for forgejoStart/Stop/Update/Ui/Sync/BackfillCommits"'
 
 alias gpb='git-clean-branches'
 alias gbvv='git branch -vv'
 
 # GITHUB FAST ACCESS
+# git_clean_branches [--prune-tags]
+# Updates every remote, then deletes local branches whose upstream is gone.
+# Branches not merged into HEAD are deleted only after confirmation in a terminal.
+# --prune-tags also deletes local tags that exist on no remote.
 git_clean_branches() {
-  git fetch --all --prune --prune-tags
-
-  # Remote wins for the tags: we force the update of the tags from each remote
-  for r in $(git remote); do
-    git remote prune "$r"
-    git fetch "$r" --tags --force --prune --prune-tags
-  done
-
-  local gone_branches
-  gone_branches=$(git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads \
-    | awk '$2=="[gone]"{print $1}')
-  if [[ -n "$gone_branches" ]]; then
-    echo "$gone_branches" | xargs git branch -D
+  local prune_tags=false
+  if [[ "$#" -eq 1 && "$1" == "--prune-tags" ]]; then
+    prune_tags=true
+  elif [[ "$#" -ne 0 ]]; then
+    echo "Usage: git-clean-branches [--prune-tags]" >&2
+    return 2
   fi
+
+  local -a remotes gone unmerged
+  local entry branch worktree remote answer="" failed=0
+  remotes=(${(f)"$(git remote)"}) || return
+
+  # Remote wins for the tags: we force the update of the tags from each remote.
+  # --no-prune-tags overrides a fetch.pruneTags setting.
+  for remote in "${remotes[@]}"; do
+    git fetch "$remote" --tags --force --prune --no-prune-tags || failed=1
+  done
+  if [[ "$prune_tags" == true && "$failed" -ne 0 ]]; then
+    echo "Tags not pruned: some may exist only on a remote that could not be fetched." >&2
+  elif [[ "$prune_tags" == true ]]; then
+    for remote in "${remotes[@]}"; do
+      git fetch "$remote" --prune --prune-tags --force || failed=1
+    done
+    # Each remote prunes the tags it lacks: restore those that another remote has.
+    for remote in "${remotes[@]}"; do
+      git fetch "$remote" --tags --force --no-prune-tags || failed=1
+    done
+  fi
+
+  gone=(${(f)"$(git for-each-ref --format='%(upstream:track,nobracket):%(refname:lstrip=2):%(worktreepath)' refs/heads)"})
+  for entry in "${(@M)gone:#gone:*}"; do
+    IFS=: read -r _ branch worktree <<< "$entry"
+    if [[ -n "$worktree" ]]; then
+      echo "Keeping $branch: checked out in $worktree"
+    elif git merge-base --is-ancestor "refs/heads/$branch" HEAD 2>/dev/null; then
+      git branch -d -- "$branch" || failed=1
+    else
+      unmerged+=("$branch")
+    fi
+  done
+  (( ${#unmerged} )) || return "$failed"
+
+  echo "Gone branches not merged into HEAD (their commits may exist nowhere else):"
+  for branch in "${unmerged[@]}"; do
+    git for-each-ref --format='  %(refname:lstrip=2)  %(objectname:short) %(contents:subject)' "refs/heads/$branch"
+  done
+  if [[ ! -t 0 ]]; then
+    echo "Not deleted: run git-clean-branches in a terminal to confirm."
+    return "$failed"
+  fi
+  echo -n "Delete them with git branch -D? [y/N] "
+  read -r answer || answer=""
+  if [[ "$answer" == [Yy] ]]; then
+    git branch -D -- "${unmerged[@]}" || failed=1
+  else
+    echo "Not deleted."
+  fi
+  return "$failed"
 }
 alias git-clean-branches='git_clean_branches'
 
@@ -186,16 +234,20 @@ dockerUpdate() {
 
   # 4. Archive portainer_data volume
   echo "Backing up portainer_data volume -> $backup_dir"
-  mkdir -p "$backup_dir"
+  mkdir -p "$backup_dir" || return 1
+  local archive="$backup_dir/portainer_data.tar.gz" backup_ok=false
   docker rm -f portainer_backup_tmp &>/dev/null
-  docker run --name portainer_backup_tmp \
-    -v portainer_data:/data \
-    alpine tar czf /portainer_data.tar.gz -C /data .
-  docker cp portainer_backup_tmp:/portainer_data.tar.gz "$backup_dir/portainer_data.tar.gz"
-  docker rm portainer_backup_tmp
-
-  # 5. Verify backup succeeded
-  if [[ ! -f "$backup_dir/portainer_data.tar.gz" ]]; then
+  # 5. Continue only with a complete, readable archive
+  if docker run --name portainer_backup_tmp \
+      -v portainer_data:/data \
+      alpine tar czf /portainer_data.tar.gz -C /data . \
+    && docker cp portainer_backup_tmp:/portainer_data.tar.gz "$archive" \
+    && [[ -s "$archive" ]] && tar tzf "$archive" >/dev/null; then
+    backup_ok=true
+  fi
+  docker rm -f portainer_backup_tmp &>/dev/null
+  if [[ "$backup_ok" != true ]]; then
+    rm -f "$archive"
     echo "ERROR: backup failed. Update cancelled."
     return 1
   fi

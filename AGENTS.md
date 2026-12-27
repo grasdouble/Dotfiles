@@ -108,10 +108,10 @@ Each `installXxx` function records its result with `track_result` and returns no
 Load `tests/test_helper.bash`: it replaces `HOME` and `LOG_DIR` with temporary directories. Call `setup_core_sandbox` before testing a real (non-dry-run) installer, so that only stubs of `brew`, `asdf`, `git`, and `curl` can run. macOS runs bats with Bash 3.2, where a false `[[ … ]]` or `(( … ))` in the middle of a test is ignored: always append `|| return 1`.
 
 ### macOS Apple Silicon priority
-`zsh_postload.zsh` exports `/opt/homebrew/bin` first and evaluates `brew shellenv` for ARM.
+`zsh_preload.zsh` detects the Homebrew prefix (`/opt/homebrew`, then `/usr/local`) and adds its completions to `fpath` before Oh My Zsh runs `compinit`. `zsh_postload.zsh` puts that prefix first in `PATH`, behind only pnpm and the ASDF shims. Both use static values: do not call `brew` (`shellenv`, `--prefix`) during shell startup, each call costs about 25 ms.
 
 ### Docker setup
-Docker runs via **Colima** (not Docker Desktop). Aliases defined in `zsh_postload.zsh`:
+Docker runs via **Colima** (not Docker Desktop). Commands defined in `zsh_aliases.zsh`:
 ```zsh
 dockerStart   # starts colima + Portainer UI
 dockerStop    # stops colima
@@ -120,7 +120,7 @@ dockerUi      # opens http://localhost:9000
 Installing or removing the Colima catalog entry manages QEMU, Docker CLI, and Buildx as one bundle.
 
 ### ASDF version management
-All runtimes (Node.js, pnpm, Python, Java) are managed through ASDF. Versions are pinned in `config/asdf/tool-versions`. Core setup installs these pins and never edits the file; only `main.sh --update` changes them. Python has a plugin but no pinned version.
+Runtimes are managed through ASDF. Node.js, pnpm, Yarn, and Java versions are pinned in `config/asdf/tool-versions`. Core setup installs these pins and never edits the file; only `main.sh --update` changes them, which modifies this tracked file. Python has a plugin but no pinned version.
 
 ### Adding a program
 Add each program to its category file in `config/programs/catalog/`, under its `cask` or `formula` array. Do not repeat the category field; the loader gets it from the category name in `config/programs.json`. The loader adds the matching `kind`. Each entry must have a boolean `active` field. Set `active: false` to retain the entry while excluding it from listings, selection, and profiles; this does not uninstall it, and `remove <id>` remains available. `config/programs.json` defines category order and file mappings. Add the program to `config/programs/profiles.json` only when it belongs to a curated profile. If it has a `recipe`, add its display label to `config/programs/recipes.json`. The Ink manager and CLI derive category-wide installs from the assembled catalogue. Keep app-specific setup or update behavior in `lib/programs/<app>/`; keep generic Homebrew install/reinstall/remove behavior in `lib/programs/plan.mjs` (what will happen) and `lib/programs/manager.mjs` (running it). A recipe exposes its bundled packages, `apply`, and `describe`; the Ink confirmation shows `describe`, so list every package and file change there. Run every command through the `command` passed to `apply` and await it: the CLI passes a synchronous one, the Ink manager an interruptible asynchronous one. Report errors with `printError` so that they reach the results screen and the log.

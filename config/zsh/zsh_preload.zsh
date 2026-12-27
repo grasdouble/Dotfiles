@@ -10,6 +10,19 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
+# Homebrew: Apple Silicon prefix first, then Intel. These are the static values of
+# `brew shellenv`, which costs a subprocess; zsh_postload.zsh sets the PATH part.
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  export HOMEBREW_PREFIX="/opt/homebrew" HOMEBREW_REPOSITORY="/opt/homebrew"
+elif [[ -x /usr/local/bin/brew ]]; then
+  export HOMEBREW_PREFIX="/usr/local" HOMEBREW_REPOSITORY="/usr/local/Homebrew"
+fi
+if [[ -n "${HOMEBREW_PREFIX:-}" ]]; then
+  export HOMEBREW_CELLAR="$HOMEBREW_PREFIX/Cellar"
+  # Completions of Homebrew formulae (asdf, ...): only seen if set before OMZ runs compinit.
+  fpath=("$HOMEBREW_PREFIX/share/zsh/site-functions" "${fpath[@]:#$HOMEBREW_PREFIX/share/zsh/site-functions}")
+fi
+
 ZSH_THEME="powerlevel10k/powerlevel10k"
 ENABLE_CORRECTION="true"
 HIST_STAMPS="dd/mm/yyyy"
