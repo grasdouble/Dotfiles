@@ -113,16 +113,77 @@ branches() { git for-each-ref --format='%(refname:lstrip=2)' refs/heads | tr '\n
     [ "$(git rev-parse shared)" = "$(git rev-parse HEAD~1)" ]
 }
 
-@test "--prune-tags prunes nothing when a remote is unreachable" {
+@test "--prune-tags deletes only tags absent from every remote, including names with slashes" {
+    git init -q --bare "${BATS_TEST_TMPDIR}/fork.git"
+    git remote add fork "${BATS_TEST_TMPDIR}/fork.git"
+    git tag release/v1 && git push -q origin release/v1
+    git tag -a -m annotated team/a/v1 && git push -q fork team/a/v1
+    git tag v1
+    git tag release/v2
+
+    run clean --prune-tags
+    [ "$status" -eq 0 ]
+    [ "$(git tag | tr '\n' ' ')" = "release/v1 team/a/v1 " ]
+}
+
+@test "--prune-tags accepts a remote without tags" {
+    git init -q --bare "${BATS_TEST_TMPDIR}/fork.git"
+    git remote add fork "${BATS_TEST_TMPDIR}/fork.git"
+    git tag on-origin && git push -q origin on-origin
+    git tag local-only
+
+    run clean --prune-tags
+    [ "$status" -eq 0 ]
+    [ "$(git tag)" = "on-origin" ]
+}
+
+@test "--prune-tags deletes no tag when a remote is unreachable, but still cleans branches" {
     git init -q --bare "${BATS_TEST_TMPDIR}/fork.git"
     git remote add fork "${BATS_TEST_TMPDIR}/fork.git"
     git tag on-fork && git push -q fork on-fork
+    git tag local-only
+    gone_branch merged
     git remote set-url fork "${BATS_TEST_TMPDIR}/missing.git"
 
     run clean --prune-tags
     [ "$status" -eq 1 ]
-    [[ "$output" == *"Tags not pruned"* ]] || return 1
-    [ "$(git tag)" = "on-fork" ]
+    [[ "$output" == *"Tags not pruned: could not list the tags of remote 'fork'"* ]] || return 1
+    [ "$(git tag | tr '\n' ' ')" = "local-only on-fork " ]
+    [ "$(branches)" = "main " ]
+}
+
+@test "--prune-tags deletes no tag when a remote becomes unreachable after it was fetched" {
+    git init -q --bare "${BATS_TEST_TMPDIR}/fork.git"
+    git remote add fork "${BATS_TEST_TMPDIR}/fork.git"
+    git tag on-fork && git push -q fork on-fork
+    git tag local-only
+    mkdir "${BATS_TEST_TMPDIR}/bin"
+    cat > "${BATS_TEST_TMPDIR}/bin/git" <<'STUB'
+#!/bin/bash
+/usr/bin/git "$@"
+status=$?
+if [[ "$1 $2" == "fetch fork" ]]; then
+    echo "first fetch: $status"
+    mv "$BATS_TEST_TMPDIR/fork.git" "$BATS_TEST_TMPDIR/gone.git"
+fi
+exit "$status"
+STUB
+    chmod +x "${BATS_TEST_TMPDIR}/bin/git"
+    export BATS_TEST_TMPDIR
+
+    PATH="${BATS_TEST_TMPDIR}/bin:${PATH}" run clean --prune-tags
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"first fetch: 0"*"Tags not pruned"* ]] || return 1
+    [ "$(git tag | tr '\n' ' ')" = "local-only on-fork " ]
+}
+
+@test "--prune-tags deletes no tag in a repository without a remote" {
+    git tag local-only
+    git remote remove origin
+    run clean --prune-tags
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Tags not pruned: the repository has no remote"* ]] || return 1
+    [ "$(git tag)" = "local-only" ]
 }
 
 @test "an unreachable remote, an unknown option, or a missing repository is an error" {

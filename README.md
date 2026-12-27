@@ -99,7 +99,7 @@ Colima is managed as one bundle: `install colima` and `reinstall colima` also en
 
 The `git-checkout <branch>` Zsh helper checks `origin`: if the branch exists there, it fetches and tracks it but stays on the current branch; use `git-checkout --switch <branch>` to switch to it too. If the branch is missing from `origin`, it switches to the local branch, creating it if needed, and pushes it with upstream tracking.
 
-`git-clean-branches` (alias `gpb`) fetches every remote, with remote tags overwriting local ones, and deletes local branches whose upstream is gone. Branches not merged into the current `HEAD`, including squash-merged ones, are listed and deleted only if you confirm in a terminal. Local-only tags are kept unless you pass `--prune-tags`, which prunes nothing if a remote cannot be fetched.
+`git-clean-branches` (alias `gpb`) fetches every remote, with remote tags overwriting local ones, and deletes local branches whose upstream is gone. Branches not merged into the current `HEAD`, including squash-merged ones, are listed and deleted only if you confirm in a terminal. Local-only tags are kept unless you pass `--prune-tags`, which deletes the local tags that no remote has. It deletes no tag if the repository has no remote or if the tags of any remote cannot be listed.
 
 `dockerUpdate` backs up the Portainer volume before updating, and stops without touching the container if the backup fails or its archive cannot be read.
 

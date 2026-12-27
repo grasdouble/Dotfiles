@@ -58,8 +58,8 @@ git_clean_branches() {
     return 2
   fi
 
-  local -a remotes gone unmerged
-  local entry branch worktree remote answer="" failed=0
+  local -a remotes gone unmerged local_tags remote_tags stale_tags
+  local entry branch worktree remote listing prune_error="" answer="" failed=0
   remotes=(${(f)"$(git remote)"}) || return
 
   # Remote wins for the tags: we force the update of the tags from each remote.
@@ -67,16 +67,26 @@ git_clean_branches() {
   for remote in "${remotes[@]}"; do
     git fetch "$remote" --tags --force --prune --no-prune-tags || failed=1
   done
-  if [[ "$prune_tags" == true && "$failed" -ne 0 ]]; then
-    echo "Tags not pruned: some may exist only on a remote that could not be fetched." >&2
-  elif [[ "$prune_tags" == true ]]; then
+  if [[ "$prune_tags" == true ]]; then
+    # Read local tags first: one created and pushed during the listing is then never a candidate.
+    local_tags=(${(f)"$(git for-each-ref --format='%(refname:lstrip=2)' refs/tags)"}) || return
+    (( ${#remotes} )) || prune_error="the repository has no remote"
     for remote in "${remotes[@]}"; do
-      git fetch "$remote" --prune --prune-tags --force || failed=1
+      if ! listing="$(git ls-remote --tags --refs "$remote")"; then
+        prune_error="could not list the tags of remote '$remote'"
+        break
+      fi
+      remote_tags+=("${(@)${(@f)listing}#*refs/tags/}")
     done
-    # Each remote prunes the tags it lacks: restore those that another remote has.
-    for remote in "${remotes[@]}"; do
-      git fetch "$remote" --tags --force --no-prune-tags || failed=1
-    done
+    if [[ -n "$prune_error" ]]; then
+      echo "Tags not pruned: $prune_error." >&2
+      failed=1
+    else
+      stale_tags=(${local_tags:|remote_tags})
+      if (( ${#stale_tags} )); then
+        git tag -d -- "${stale_tags[@]}" || failed=1
+      fi
+    fi
   fi
 
   gone=(${(f)"$(git for-each-ref --format='%(upstream:track,nobracket):%(refname:lstrip=2):%(worktreepath)' refs/heads)"})
