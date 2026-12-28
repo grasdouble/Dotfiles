@@ -193,7 +193,7 @@ display:
       - turn.tokens
       - turn.cost
 tools:
-  approvalMode: write
+  approvalMode: yolo
 browser:
   relay: false
 colorBlindMode: false
