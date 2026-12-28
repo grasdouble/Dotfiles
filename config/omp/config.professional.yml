@@ -41,16 +41,6 @@ task:
 retry:
   enabled: true
   modelFallback: false
-#  fallbackOn: usage-limit
-#  rateLimitWalksChain: true
-#  fallbackRevertPolicy: cooldown-expiry
-#  fallbackChains:
-#    openai-codex/gpt-6-luna:
-#      - github-copilot/gpt-6-luna-1m
-#    openai-codex/gpt-6.2-sol:
-#      - github-copilot/gpt-6.2-sol
-#    openai-codex/gpt-6.2-astra:
-#      - github-copilot/gpt-6.2-astra
 symbolPreset: nerd
 composer:
   shape: box
@@ -77,7 +67,7 @@ statusLine:
     - cost
     - time_spent
     - context_pct
-  contextLine: "on"
+  contextLine: embedded
   sessionAccent: true
   transparent: false
   showHookStatus: true
@@ -108,5 +98,6 @@ images:
 update:
   auto: false
 collab:
-  autoStart: false
+  autoStart: "off"
+modelRoleStorage: session
 modelPreset: copilot-daily

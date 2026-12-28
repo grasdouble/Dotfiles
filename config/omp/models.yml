@@ -1,0 +1,12 @@
+providers:
+  omlx:
+    baseUrl: http://127.0.0.1:8000/v1
+    apiKey: OMLX_API_KEY
+    api: openai-completions
+    discovery:
+      type: openai-models-list
+    modelOverrides:
+      Qwen3.6-35B-A3B-4bit:
+        contextWindow: 131072
+      Ornith-1.5-35B-A3B-MLX-4bit:
+        contextWindow: 131072

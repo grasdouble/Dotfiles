@@ -14,8 +14,8 @@ test('reinstall reruns all OMP configuration steps', async () => {
 
   assert.equal(result, true);
   assert.deepEqual(calls, [
-    ['bash', '/dotfiles/lib/programs/omp/scripts/sync_plugins.sh'],
     ['bash', '/dotfiles/lib/programs/omp/scripts/link_config.sh'],
+    ['bash', '/dotfiles/lib/programs/omp/scripts/sync_plugins.sh'],
     ['bash', '/dotfiles/lib/programs/omp/scripts/link_extension.sh'],
   ]);
 });

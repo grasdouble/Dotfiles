@@ -1,8 +1,8 @@
 modelRoles:
-  default: github-copilot/claude-sonnet-5.6:high
-  fast_worker: github-copilot/claude-haiku-5.5:low
-  good_worker: github-copilot/claude-sonnet-5.6:xhigh
-  advisor: github-copilot/claude-sonnet-5.6:high
+  default: anthropic/claude-sonnet-5-6:high
+  fast_worker: anthropic/claude-haiku-5-5:low
+  good_worker: anthropic/claude-opus-5-6:medium
+  advisor: anthropic/claude-sonnet-5-6:high
 modelPresets:
   # Use for simple coding tasks with lower effort; OpenAI Plus quota savings are not published per model.
   openai-economic:
@@ -110,11 +110,12 @@ modelPresets:
       fast_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:low
       good_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:xhigh
       advisor: omlx/Ornith-1.5-35B-A3B-MLX-4bit:xhigh
-    defaultThinkingLevel: high # Use a cloud orchestrator with local workers to reduce Copilot credit usage.
+    defaultThinkingLevel: high
 
+  # Use a cloud orchestrator with local workers to reduce cloud usage.
   hybrid-daily-copilot:
     modelRoles:
-      default: github-copilot/claude-haiku-5.5:medium # adapte le nom exact de ta version Haiku
+      default: github-copilot/claude-haiku-5.5:medium
       fast_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:low
       good_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:high
       advisor: github-copilot/claude-sonnet-5.6:high
@@ -125,7 +126,7 @@ modelPresets:
       default: openai-codex/gpt-6-luna:medium
       fast_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:low
       good_worker: omlx/Ornith-1.5-35B-A3B-MLX-4bit:high
-      advisor: openai-codex/gpt-6-luna:high # :medium ou :high selon à quel point tu veux ménager ton quota
+      advisor: openai-codex/gpt-6-luna:high
     defaultThinkingLevel: medium
 task:
   agentModelOverrides:
@@ -136,16 +137,6 @@ task:
 retry:
   enabled: true
   modelFallback: false
-#  fallbackOn: usage-limit
-#  rateLimitWalksChain: true
-#  fallbackRevertPolicy: cooldown-expiry
-#  fallbackChains:
-#    openai-codex/gpt-6-luna:
-#      - github-copilot/gpt-6-luna-1m
-#    openai-codex/gpt-6.2-sol:
-#      - github-copilot/gpt-6.2-sol
-#    openai-codex/gpt-6.2-astra:
-#      - github-copilot/gpt-6.2-astra
 symbolPreset: nerd
 composer:
   shape: box
@@ -172,7 +163,7 @@ statusLine:
     - cost
     - time_spent
     - context_pct
-  contextLine: "on"
+  contextLine: embedded
   sessionAccent: true
   transparent: false
   showHookStatus: true
@@ -203,7 +194,8 @@ images:
 update:
   auto: true
 collab:
-  autoStart: false
+  autoStart: "off"
+modelRoleStorage: session
 modelPreset: anthropic-daily
 advisor:
   enabled: true
