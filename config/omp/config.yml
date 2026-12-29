@@ -199,4 +199,4 @@ modelRoleStorage: session
 modelPreset: anthropic-daily
 advisor:
   enabled: true
-  syncBacklog: "strict"
+  syncBacklog: "3"
