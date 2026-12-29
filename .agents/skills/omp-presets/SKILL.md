@@ -10,7 +10,7 @@ Communicate with the user in French. Keep this skill, generated files, and confi
 Files in scope:
 
 - `config/omp/config.yml`: top-level `modelRoles`, `modelPresets`, `modelPreset`, `retry`.
-- `config/omp/config.professional.yml`: its own copies of the Copilot presets.
+- `config/omp/config.professional.yml`: its own copies of some cloud presets, and its own `modelPreset`.
 - `config/omp/model-scores.md`: record of benchmark figures and preset profiles.
 
 ## Invariants
@@ -98,7 +98,7 @@ Then ask for approval of that diff. If it is rejected, show a new one.
 
 ## Apply and verify
 
-1. Edit only the approved paths. In the same diff, keep the top-level `modelRoles` equal to the active preset and the professional Copilot presets equal to the main ones; if only one file should change, say so.
+1. Edit only the approved paths. In the same diff, keep the top-level `modelRoles` of each config file equal to its active preset, and the professional presets equal to the main ones of the same name; if only one file should change, say so.
 2. On any preset change (role, effort, new or removed preset), run `profiles`, or `scores` when a model has no row yet.
 3. Run `check` and `outdated`. Read `retry` settings with `omp config get` when they changed. Send no model prompt.
 4. Report the checks and results. Say what is not runtime-verified.
