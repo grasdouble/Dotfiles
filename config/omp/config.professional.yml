@@ -1,10 +1,10 @@
 extensions:
   - ~/Developments/smouillour/Daily-log/extensions/daily-log.ts
 modelRoles:
-  default: github-copilot/claude-sonnet-5.6:high
-  fast_worker: github-copilot/claude-haiku-5.5:low
-  good_worker: github-copilot/claude-sonnet-5.6:xhigh
-  advisor: github-copilot/claude-sonnet-5.6:high
+  default: anthropic/claude-sonnet-5-6:medium
+  fast_worker: anthropic/claude-haiku-5-5:low
+  good_worker: anthropic/claude-sonnet-5-6:medium
+  advisor: anthropic/claude-sonnet-5-6:high
 modelPresets:
   # Use when conserving Copilot credits; trades some coding and agent quality for lower token rates.
   copilot-economic:
@@ -31,6 +31,33 @@ modelPresets:
       fast_worker: github-copilot/claude-haiku-5.5:low
       good_worker: github-copilot/claude-opus-5.6:xhigh
       advisor: github-copilot/claude-opus-5.6:medium
+    defaultThinkingLevel: xhigh
+
+  # Use for simple tasks when conserving Claude plan limits; trades peak coding quality for lighter usage.
+  anthropic-economic:
+    modelRoles:
+      default: anthropic/claude-sonnet-5-6:medium
+      fast_worker: anthropic/claude-haiku-5-5:low
+      good_worker: anthropic/claude-sonnet-5-6:medium
+      advisor: anthropic/claude-sonnet-5-6:high
+    defaultThinkingLevel: medium
+
+  # Use for routine Claude coding; Sonnet orchestrates while Opus handles demanding work at a higher plan cost.
+  anthropic-daily:
+    modelRoles:
+      default: anthropic/claude-sonnet-5-6:high
+      fast_worker: anthropic/claude-haiku-5-5:low
+      good_worker: anthropic/claude-opus-5-6:medium
+      advisor: anthropic/claude-sonnet-5-6:high
+    defaultThinkingLevel: high
+
+  # Use for the hardest Claude tasks when quality matters more than quickly consuming plan limits.
+  anthropic-highcost:
+    modelRoles:
+      default: anthropic/claude-opus-5-6:xhigh
+      fast_worker: anthropic/claude-haiku-5-5:low
+      good_worker: anthropic/claude-opus-5-6:high
+      advisor: anthropic/claude-opus-5-6:medium
     defaultThinkingLevel: xhigh
 task:
   agentModelOverrides:
@@ -81,7 +108,7 @@ display:
   pinnedAgents: collapsed
   smoothStreaming: true
   collapseCompacted: false
-  toolActivity: hidden
+  toolActivity: concise
   usage:
     items:
       - turn.time
@@ -96,8 +123,11 @@ defaultThinkingLevel: medium
 images:
   blockImages: false
 update:
-  auto: false
+  auto: true
 collab:
   autoStart: "off"
 modelRoleStorage: session
-modelPreset: copilot-daily
+modelPreset: anthropic-economic
+advisor:
+  enabled: true
+  syncBacklog: "strict"
