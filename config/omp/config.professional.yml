@@ -116,6 +116,13 @@ display:
       - turn.cost
 tools:
   approvalMode: yolo
+  approval:
+    mcp__atlassian_addcommenttojiraissue: prompt
+    mcp__atlassian_addworklogtojiraissue: prompt
+    mcp__atlassian_createissuelink: prompt
+    mcp__atlassian_createjiraissue: prompt
+    mcp__atlassian_editjiraissue: prompt
+    mcp__atlassian_transitionjiraissue: prompt
 browser:
   relay: false
 colorBlindMode: false
