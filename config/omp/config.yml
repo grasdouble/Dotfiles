@@ -4,6 +4,8 @@ modelRoles:
   good_worker: anthropic/claude-opus-5-6:medium
   advisor: anthropic/claude-sonnet-5-6:high
 modelPresets:
+  # Benchmark scores per model and reasoning effort: config/omp/model-scores.md
+
   # Use for simple coding tasks with lower effort; OpenAI Plus quota savings are not published per model.
   openai-economic:
     modelRoles:
@@ -19,7 +21,7 @@ modelPresets:
       default: openai-codex/gpt-6.2-sol:medium
       fast_worker: openai-codex/gpt-6-luna:low
       good_worker: openai-codex/gpt-6.2-sol:high
-      advisor: openai-codex/gpt-6.2-astra:medium
+      advisor: openai-codex/gpt-6.3-astra:medium
     defaultThinkingLevel: medium
 
   # Use for difficult OpenAI tasks when quality matters more than the limited allowance.
@@ -28,7 +30,7 @@ modelPresets:
       default: openai-codex/gpt-6.3-astra:high
       fast_worker: openai-codex/gpt-6-luna:low
       good_worker: openai-codex/gpt-6.3-astra:max
-      advisor: openai-codex/gpt-6.2-astra:medium
+      advisor: openai-codex/gpt-6.3-astra:medium
     defaultThinkingLevel: high
 
   # Use when conserving Copilot credits; trades some coding and agent quality for lower token rates.
@@ -85,6 +87,15 @@ modelPresets:
       advisor: anthropic/claude-opus-5-6:medium
     defaultThinkingLevel: xhigh
 
+  # Use to try Fable as the orchestrator; no proven gain over Opus, with slower replies and much faster plan usage.
+  anthropic-fable:
+    modelRoles:
+      default: anthropic/claude-fable-5-2:xhigh
+      fast_worker: anthropic/claude-haiku-5-5:low
+      good_worker: anthropic/claude-opus-5-6:high
+      advisor: anthropic/claude-opus-5-6:medium
+    defaultThinkingLevel: xhigh
+
   # Use for simple local coding tasks, maintenance and quick operations.
   omlx-fast:
     modelRoles:
@@ -136,7 +147,11 @@ task:
     task: on
 retry:
   enabled: true
-  modelFallback: false
+  modelFallback: true
+  fallbackOn: usage-limit
+  fallbackChains:
+    anthropic/claude-fable-5-2:
+      - anthropic/claude-opus-5-6:high
 symbolPreset: nerd
 composer:
   shape: box
@@ -199,4 +214,4 @@ modelRoleStorage: session
 modelPreset: anthropic-daily
 advisor:
   enabled: true
-  syncBacklog: "strict"
+  syncBacklog: "3"
