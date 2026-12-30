@@ -49,6 +49,13 @@
       "appdir": "/Applications/AI"
     },
     {
+      "id": "claude",
+      "active": true,
+      "name": "Claude Desktop",
+      "package": "claude",
+      "appdir": "/Applications/AI"
+    },
+    {
       "id": "superwhisper",
       "active": true,
       "name": "Superwhisper",
