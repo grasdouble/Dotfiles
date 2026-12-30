@@ -93,6 +93,8 @@ If `brew list` fails (for example, because an installed package belongs to an un
 
 Colima is managed as one bundle: `install colima` and `reinstall colima` also ensure QEMU, Docker CLI, and Buildx, and add Homebrew's `lib/docker/cli-plugins` directory to `~/.docker/config.json` under `cliPluginsExtraDirs`. Removing Colima removes those formulae and only that managed directory entry; other Docker config settings are preserved.
 
+When Colima is installed, new shells export `DOCKER_HOST=unix://$HOME/.colima/default/docker.sock` for tools that ignore Docker contexts, such as Testcontainers. A `DOCKER_HOST` you already set is kept. While it is set, `docker context use` has no effect: run `unset DOCKER_HOST` first, or override it in `~/.zsh_custom.zsh`.
+
 `bash main.sh doctor`, `bash main.sh update`, and the core setup command remain separate from application management.
 
 `dotfiles --doctor` reports broken symlinks and runs `node --version`, showing the error if Node cannot start. `dotfiles --doctor --repair` restores missing `~/.tool-versions` and `~/.p10k.zsh` links and repairs broken links whose old targets match the corresponding Dotfiles config paths. It leaves existing files, valid links, and unrelated broken links untouched. Run repairs from your permanent checkout: the new links point to the checkout running the command.

@@ -41,6 +41,13 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
 fi
 
 
+# Point tools that ignore Docker contexts (Testcontainers, some IDEs) at Colima.
+# Preserves an explicit DOCKER_HOST. Not gated on the socket, which only exists
+# once Colima runs, possibly after this shell started.
+if [[ -z "${DOCKER_HOST:-}" ]] && (( $+commands[colima] )); then
+  export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+fi
+
 # pnpm setup for global install
 export PNPM_HOME="$HOME/Library/pnpm"
 [[ -d "$PNPM_HOME" ]] || mkdir -p "$PNPM_HOME"
